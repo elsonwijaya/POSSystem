@@ -1,0 +1,287 @@
+package database;
+
+import javafx.model.Order;
+import javafx.model.Product;
+import javafx.model.ProductType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DatabaseTest {
+
+    @TempDir
+    Path dir;
+    Path dbFile;
+
+    @BeforeEach
+    void setUp() {
+        dbFile = dir.resolve("app_database.db");
+    }
+
+    // ---- helpers ----
+
+    private long scalar(String sql) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
+             Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getLong(1) : -1;
+        }
+    }
+
+    private void exec(String... sql) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
+             Statement st = c.createStatement()) {
+            for (String s : sql) st.execute(s);
+        }
+    }
+
+    private Product product(String variant) {
+        return Database.getAllProducts().stream()
+                .filter(p -> p.getVariant().equals(variant))
+                .findFirst().orElseThrow();
+    }
+
+    private long sell(Product p, int qty) throws SQLException {
+        Order order = new Order();
+        order.addItem(p, qty);
+        return Database.saveOrder(order);
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> items(Map<String, Object> order) {
+        return (List<Map<String, Object>>) order.get("items");
+    }
+
+    /** The schema every released version so far has created. */
+    private void createLegacyV0Database() throws SQLException {
+        exec("""
+                CREATE TABLE products (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    type TEXT NOT NULL, variant TEXT NOT NULL, price REAL NOT NULL,
+                    UNIQUE(type, variant))""",
+             """
+                CREATE TABLE orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    total REAL NOT NULL,
+                    order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP)""",
+             """
+                CREATE TABLE order_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id INTEGER NOT NULL, product_id INTEGER NOT NULL,
+                    quantity INTEGER NOT NULL, price_per_unit REAL NOT NULL,
+                    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+                    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE)""",
+             // Product 2 was "edited": deleted and re-inserted as 5. Products 3 and 4 were removed
+             "INSERT INTO products (id, type, variant, price) VALUES (1, 'CUBE_CAKE', 'Matcha', 15000)",
+             "INSERT INTO products (id, type, variant, price) VALUES (5, 'TART', 'Lemon', 22000)",
+             "UPDATE sqlite_sequence SET seq = 5 WHERE name = 'products'",
+             "INSERT INTO orders (id, total, order_date) VALUES (1, 52000, '2026-01-01 10:00:00')",
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (1, 1, 2, 15000)",
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (1, 2, 1, 20000)",
+             "INSERT INTO orders (id, total, order_date) VALUES (2, 22000, '2026-01-02 10:00:00')",
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (2, 5, 1, 22000)",
+             // Order 3 was deleted, but with foreign keys off its line stayed behind
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (3, 1, 9, 15000)");
+    }
+
+    // ---- schema and migration ----
+
+    @Test
+    void freshDatabaseGetsCurrentSchema() throws SQLException {
+        Database.initializeAt(dbFile);
+        assertEquals(Database.SCHEMA_VERSION, scalar("PRAGMA user_version"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM pragma_table_info('products') WHERE name = 'active'"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM pragma_table_info('order_items') WHERE name = 'product_variant'"));
+    }
+
+    @Test
+    void legacyDatabaseIsMigratedWithoutLosingSales() throws SQLException {
+        createLegacyV0Database();
+        Database.initializeAt(dbFile);
+
+        assertEquals(Database.SCHEMA_VERSION, scalar("PRAGMA user_version"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM pragma_foreign_key_check"));
+
+        // Products keep their ids and stay active
+        assertEquals(List.of("Matcha", "Lemon"), Database.getAllProducts().stream().map(Product::getVariant).toList());
+        assertEquals(1, product("Matcha").getId());
+        assertEquals(5, product("Lemon").getId());
+
+        // Order totals are untouched
+        assertEquals(74000, Database.getTotalSales(), 0.001);
+
+        // Both orders are visible, including the line whose product was lost by an old edit
+        List<Map<String, Object>> history = Database.getOrderHistory();
+        assertEquals(2, history.size());
+        Map<String, Object> order1 = history.stream().filter(o -> (long) o.get("orderId") == 1).findFirst().orElseThrow();
+        List<Map<String, Object>> lines = items(order1);
+        assertEquals(2, lines.size());
+        assertEquals("CUBE_CAKE - Matcha", lines.get(0).get("productName"));
+        assertEquals(Database.UNKNOWN_PRODUCT, lines.get(1).get("productName"));
+        assertEquals(20000.0, lines.get(1).get("pricePerUnit"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE product_id IS NULL"));
+
+        // The leftover line of the deleted order is gone
+        assertEquals(0, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = 3"));
+
+        // Ids of deleted products are not handed out again
+        Database.addProduct(new Product(ProductType.PUDDING, "Mango", 12000));
+        assertEquals(6, product("Mango").getId());
+    }
+
+    @Test
+    void migrationRunsOnlyOnce() throws SQLException {
+        createLegacyV0Database();
+        Database.initializeAt(dbFile);
+        sell(product("Matcha"), 1);
+        Database.initializeAt(dbFile);
+        assertEquals(3, Database.getOrderHistory().size());
+    }
+
+    @Test
+    void unknownLegacyLayoutIsLeftUntouched() throws SQLException {
+        exec("CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, price REAL NOT NULL)",
+             "INSERT INTO products (name, price) VALUES ('Matcha', 15000)");
+        assertThrows(SQLException.class, () -> Database.initializeAt(dbFile));
+        assertEquals(0, scalar("PRAGMA user_version"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM products WHERE name = 'Matcha'"));
+    }
+
+    @Test
+    void newerSchemaIsRefused() throws SQLException {
+        exec("PRAGMA user_version = " + (Database.SCHEMA_VERSION + 1));
+        assertThrows(SQLException.class, () -> Database.initializeAt(dbFile));
+    }
+
+    // ---- products ----
+
+    @Test
+    void editingAProductKeepsItsSalesHistory() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        Product matcha = product("Matcha");
+        sell(matcha, 2);
+
+        Database.updateProduct(new Product(matcha.getId(), ProductType.CUBE_CAKE, "Matcha Latte", 18000));
+
+        Product edited = product("Matcha Latte");
+        assertEquals(matcha.getId(), edited.getId());
+        assertEquals(18000, edited.getPrice(), 0.001);
+
+        // History shows what was actually sold
+        Map<String, Object> line = items(Database.getOrderHistory().get(0)).get(0);
+        assertEquals("CUBE_CAKE - Matcha", line.get("productName"));
+        assertEquals(15000.0, line.get("pricePerUnit"));
+
+        // Stats count it under the product's current name
+        Map<String, Object> stat = Database.getProductSalesStats().get(0);
+        assertEquals("Matcha Latte", stat.get("variant"));
+        assertEquals(2, stat.get("quantity"));
+        assertEquals(30000.0, stat.get("total"));
+    }
+
+    @Test
+    void renamingToATakenNameChangesNothing() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Choco", 14000));
+        Product choco = product("Choco");
+
+        SQLException e = assertThrows(SQLException.class, () ->
+                Database.updateProduct(new Product(choco.getId(), ProductType.CUBE_CAKE, "Matcha", 1)));
+        assertTrue(e.getMessage().contains("already exists"), e.getMessage());
+
+        assertEquals(2, Database.getAllProducts().size());
+        assertEquals(14000, product("Choco").getPrice(), 0.001);
+        assertEquals(15000, product("Matcha").getPrice(), 0.001);
+    }
+
+    @Test
+    void removingAProductHidesItButKeepsSales() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.TART, "Lemon", 22000));
+        Product lemon = product("Lemon");
+        sell(lemon, 3);
+
+        assertTrue(Database.removeProduct(lemon));
+        assertTrue(Database.getAllProducts().isEmpty());
+        assertFalse(Database.removeProduct(lemon));
+
+        Map<String, Object> line = items(Database.getOrderHistory().get(0)).get(0);
+        assertEquals("TART - Lemon", line.get("productName"));
+        assertEquals(3, line.get("quantity"));
+        assertEquals(1, Database.getProductSalesStats().size());
+
+        // The name can be used again for a new product
+        Database.addProduct(new Product(ProductType.TART, "Lemon", 25000));
+        assertNotEquals(lemon.getId(), product("Lemon").getId());
+    }
+
+    // ---- orders ----
+
+    @Test
+    void orderAndLinesAreSavedTogether() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        Database.addProduct(new Product(ProductType.TART, "Lemon", 22000));
+        Order order = new Order();
+        order.addItem(product("Matcha"), 2);
+        order.addItem(product("Lemon"), 1);
+
+        long id = Database.saveOrder(order);
+
+        assertEquals(1, scalar("SELECT COUNT(*) FROM orders WHERE id = " + id));
+        assertEquals(2, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + id));
+    }
+
+    @Test
+    void failedLineRollsBackTheWholeOrder() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        Order order = new Order();
+        order.addItem(product("Matcha"), 1);
+        // Points at a product that doesn't exist, so the foreign key rejects the line
+        order.addItem(new Product(999, ProductType.TART, "Ghost", 1000), 1);
+
+        assertThrows(SQLException.class, () -> Database.saveOrder(order));
+
+        assertEquals(0, scalar("SELECT COUNT(*) FROM orders"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM order_items"));
+
+        // The connection is usable again afterwards
+        sell(product("Matcha"), 1);
+        assertEquals(1, scalar("SELECT COUNT(*) FROM orders"));
+    }
+
+    @Test
+    void emptyOrderIsRejected() throws SQLException {
+        Database.initializeAt(dbFile);
+        assertThrows(SQLException.class, () -> Database.saveOrder(new Order()));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM orders"));
+    }
+
+    @Test
+    void deletingAnOrderDeletesItsLines() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        long keep = sell(product("Matcha"), 1);
+        long gone = sell(product("Matcha"), 2);
+
+        Database.deleteOrder(gone);
+
+        assertEquals(0, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + gone));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + keep));
+        assertEquals(1, Database.getOrderHistory().size());
+    }
+}
