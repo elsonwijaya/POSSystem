@@ -9,6 +9,7 @@ import javafx.scene.control.*;
 import javafx.stage.Stage;
 import javafx.model.Product;
 import javafx.model.ProductType;
+import javafx.utils.Rupiah;
 import javafx.util.StringConverter;
 
 import java.sql.SQLException;
@@ -27,6 +28,8 @@ public class EditProductController {
     @FXML
     private TextField priceField;
     @FXML
+    private Label priceHint;
+    @FXML
     private Label statusLabel;
     @FXML
     private Button backButton;
@@ -36,6 +39,7 @@ public class EditProductController {
     @FXML
     public void initialize() {
         setupComboBoxes();
+        priceField.textProperty().addListener((obs, oldText, newText) -> priceHint.setText(describePrice(newText)));
         loadProducts();
         setupProductSelectionListener();
     }
@@ -56,35 +60,35 @@ public class EditProductController {
         });
 
         // Setup product combo box
-        productComboBox.setCellFactory(lv -> new ListCell<Product>() {
-            @Override
-            protected void updateItem(Product product, boolean empty) {
-                super.updateItem(product, empty);
-                if (empty || product == null) {
-                    setText(null);
-                } else {
-                    setText(String.format("%s - %s (Rp %,d)",
-                            product.getType().getDisplayName(),
-                            product.getVariant(),
-                            (long)product.getPrice()));
-                }
-            }
-        });
+        productComboBox.setCellFactory(lv -> createProductCell(null));
+        productComboBox.setButtonCell(createProductCell(productComboBox.getPromptText()));
+    }
 
-        productComboBox.setButtonCell(new ListCell<Product>() {
+    private static ListCell<Product> createProductCell(String emptyText) {
+        return new ListCell<>() {
             @Override
             protected void updateItem(Product product, boolean empty) {
                 super.updateItem(product, empty);
                 if (empty || product == null) {
-                    setText(null);
+                    setText(emptyText);
                 } else {
-                    setText(String.format("%s - %s (Rp %,d)",
+                    setText(String.format("%s - %s (%s)",
                             product.getType().getDisplayName(),
                             product.getVariant(),
-                            (long)product.getPrice()));
+                            Rupiah.format(product.getPrice())));
                 }
             }
-        });
+        };
+    }
+
+    /** Shows how the typed price will be read. Informational only; saving does its own checks. */
+    private static String describePrice(String text) {
+        try {
+            double price = Double.parseDouble(text.trim());
+            return Double.isFinite(price) ? "Will be saved as " + Rupiah.format(price) : "";
+        } catch (NumberFormatException e) {
+            return "";
+        }
     }
 
     private void loadProducts() {

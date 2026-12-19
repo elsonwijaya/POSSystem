@@ -1,17 +1,75 @@
-.header {
-    -fx-font-size: 24px; /* Adjust the font size here */
-    -fx-font-weight: bold; /* Make the text bold */
-    -fx-text-fill: #333; /* Change text color */
-}
+@import "app.css";
 
-.large-button {
-    -fx-font-size: 18px; /* Button text size */
-    -fx-background-color: #007bff; /* Button background color */
-    -fx-text-fill: white; /* Button text color */
-    -fx-padding: 10px; /* Button padding */
-    -fx-background-radius: 5px; /* Button border radius */
-}
+/* Home screen only. Shared colours, buttons and icons live in app.css. */
 
-.large-button:hover {
-    -fx-background-color: #0056b3; /* Change background on hover */
+/* ---------- Brand panel ---------- */
+.home-brand { -fx-background-color: -pine-dark; -fx-padding: 48px 40px 48px 40px; }
+.home-brand .home-wordmark { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 40px; -fx-text-fill: white; }
+.home-brand .home-greeting { -fx-font-size: 17px; -fx-text-fill: #c5ddd6; }
+
+.home-sponge { -fx-fill: #e9b872; }
+.home-crust { -fx-fill: #d2954c; }
+.home-cream { -fx-fill: #fff6e6; }
+.home-berry { -fx-fill: #df6f8d; }
+.home-custard { -fx-fill: #f6d98f; }
+.home-caramel { -fx-fill: #9a5524; }
+.home-plate { -fx-fill: #3d7568; }
+
+/* ---------- New sale ---------- */
+.button.home-hero {
+    -fx-background-color: -pine;
+    -fx-border-color: -pine;
+    -fx-border-width: 2px;
+    -fx-background-radius: 18px;
+    -fx-border-radius: 18px;
+    -fx-padding: 28px 34px 28px 34px;
+    -fx-alignment: center-left;
 }
+.button.home-hero:hover { -fx-background-color: #1d7a69; -fx-border-color: #1d7a69; }
+.button.home-hero:focused { -fx-border-color: -pine-dark; }
+.button.home-hero:pressed { -fx-background-color: -pine-dark; -fx-border-color: -pine-dark; }
+.home-hero .home-badge {
+    -fx-background-color: white;
+    -fx-background-radius: 22px;
+    -fx-min-width: 88px; -fx-pref-width: 88px; -fx-max-width: 88px;
+    -fx-min-height: 88px; -fx-pref-height: 88px; -fx-max-height: 88px;
+}
+.home-hero .icon {
+    -fx-background-color: -pine;
+    -fx-min-width: 42px; -fx-pref-width: 42px; -fx-max-width: 42px;
+    -fx-min-height: 42px; -fx-pref-height: 42px; -fx-max-height: 42px;
+}
+.home-hero .home-card-title { -fx-font-size: 34px; -fx-text-fill: white; }
+.home-hero .home-card-subtitle { -fx-font-size: 17px; -fx-text-fill: #e3f0ec; }
+
+/* ---------- Other actions ---------- */
+.button.home-card {
+    -fx-background-radius: 16px;
+    -fx-border-radius: 16px;
+    -fx-padding: 18px 22px 18px 22px;
+    -fx-alignment: center-left;
+}
+.button.home-card:hover { -fx-background-color: white; -fx-border-color: -pine; }
+.button.home-card:pressed { -fx-background-color: -pine-soft; -fx-border-color: -pine; }
+.home-card .home-badge {
+    -fx-background-color: -pine-soft;
+    -fx-background-radius: 14px;
+    -fx-min-width: 54px; -fx-pref-width: 54px; -fx-max-width: 54px;
+    -fx-min-height: 54px; -fx-pref-height: 54px; -fx-max-height: 54px;
+}
+.home-card .icon {
+    -fx-background-color: -pine;
+    -fx-min-width: 22px; -fx-pref-width: 22px; -fx-max-width: 22px;
+    -fx-min-height: 22px; -fx-pref-height: 22px; -fx-max-height: 22px;
+}
+/* The bin is taller than it is wide */
+.home-card .icon-trash { -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px; }
+
+.home-card-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 18px; }
+.home-card-subtitle { -fx-font-family: "Segoe UI"; -fx-font-size: 14px; -fx-text-fill: -ink-soft; }
+
+.button.home-card.home-remove:hover { -fx-border-color: -danger; }
+.button.home-card.home-remove:focused { -fx-border-color: -danger; }
+.button.home-card.home-remove:pressed { -fx-background-color: -danger-soft; -fx-border-color: -danger; }
+.home-remove .home-badge { -fx-background-color: -danger-soft; }
+.home-remove .icon { -fx-background-color: -danger; }

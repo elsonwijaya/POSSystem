@@ -1,12 +1,71 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.ReceiptController">
-    <VBox alignment="CENTER" spacing="20" AnchorPane.leftAnchor="50" AnchorPane.rightAnchor="50" AnchorPane.topAnchor="50" AnchorPane.bottomAnchor="50">
-        <Label fx:id="receiptLabel" style="-fx-font-size: 16px;" />
-        <Button text="Print" onAction="#handlePrint" prefWidth="250.0" prefHeight="50.0" style="-fx-font-size: 16px;" />
-        <Button fx:id="backButton" text="Back" onAction="#handleBack" prefWidth="250.0" prefHeight="50.0" style="-fx-font-size: 16px;" />
-    </VBox>
-</AnchorPane>
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.ReceiptController"
+            styleClass="page" stylesheets="@../css/records.css">
+    <top>
+        <HBox styleClass="top-bar">
+            <Label text="Receipt" styleClass="page-title" />
+        </HBox>
+    </top>
+    <center>
+        <ScrollPane fitToWidth="true" hbarPolicy="NEVER" styleClass="receipt-scroll">
+            <StackPane alignment="TOP_CENTER">
+                <padding><Insets top="24" right="24" bottom="24" left="24" /></padding>
+                <VBox styleClass="receipt-paper" minWidth="380" prefWidth="380" maxWidth="380">
+                    <VBox alignment="CENTER" spacing="2">
+                        <Label fx:id="shopLabel" styleClass="receipt-shop" />
+                        <Label fx:id="sloganLabel" styleClass="receipt-slogan" />
+                    </VBox>
+
+                    <Region styleClass="receipt-rule" />
+                    <VBox fx:id="itemsBox" spacing="12" />
+                    <Region styleClass="receipt-rule" />
+
+                    <VBox spacing="6">
+                        <HBox>
+                            <Label text="Subtotal" styleClass="receipt-amount" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Label fx:id="subtotalLabel" styleClass="receipt-amount" />
+                        </HBox>
+                        <HBox fx:id="discountRow" visible="false" managed="false">
+                            <Label fx:id="discountNameLabel" styleClass="receipt-discount" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Label fx:id="discountLabel" styleClass="receipt-discount" />
+                        </HBox>
+                        <HBox alignment="CENTER_LEFT">
+                            <Label text="Total" styleClass="receipt-total-label" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Label fx:id="totalLabel" styleClass="receipt-total" />
+                        </HBox>
+                    </VBox>
+
+                    <Region styleClass="receipt-rule" />
+
+                    <VBox spacing="6">
+                        <HBox>
+                            <Label fx:id="paymentNameLabel" text="Cash" styleClass="receipt-amount" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Label fx:id="paymentLabel" styleClass="receipt-amount" />
+                        </HBox>
+                        <HBox>
+                            <Label text="Change" styleClass="receipt-item" />
+                            <Region HBox.hgrow="ALWAYS" />
+                            <Label fx:id="changeLabel" styleClass="receipt-item" />
+                        </HBox>
+                    </VBox>
+                </VBox>
+            </StackPane>
+        </ScrollPane>
+    </center>
+    <bottom>
+        <HBox styleClass="action-bar">
+            <Button fx:id="backButton" text="Back" onAction="#handleBack" styleClass="big" prefWidth="140">
+                <graphic><Region styleClass="icon, icon-back" /></graphic>
+            </Button>
+            <Button text="Print" onAction="#handlePrint" styleClass="primary, big" prefWidth="228" />
+        </HBox>
+    </bottom>
+</BorderPane>

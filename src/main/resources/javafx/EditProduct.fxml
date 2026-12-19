@@ -1,62 +1,45 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.EditProductController">
-    <VBox alignment="CENTER" spacing="10"
-          AnchorPane.leftAnchor="50"
-          AnchorPane.rightAnchor="50"
-          AnchorPane.topAnchor="50"
-          AnchorPane.bottomAnchor="50">
-
-        <Label text="Select Product to Edit:" />
-        <ComboBox fx:id="productComboBox"
-                  promptText="Select Product"
-                  prefWidth="300"
-                  minWidth="300"
-                  maxWidth="300"
-                  prefHeight="40" />
-
-        <Label text="Edit Product Type:" />
-        <ComboBox fx:id="typeComboBox"
-                  promptText="Product Type"
-                  prefWidth="300"
-                  minWidth="300"
-                  maxWidth="300"
-                  prefHeight="40" />
-
-        <Label text="Edit Product Variant:" />
-        <TextField fx:id="variantField"
-                   promptText="Product Variant"
-                   prefWidth="300"
-                   minWidth="300"
-                   maxWidth="300"
-                   prefHeight="40" />
-
-        <Label text="Edit Price:" />
-        <TextField fx:id="priceField"
-                   promptText="Price"
-                   prefWidth="300"
-                   minWidth="300"
-                   maxWidth="300"
-                   prefHeight="40" />
-
-        <Button text="Save Changes"
-                onAction="#handleSaveChanges"
-                prefWidth="300"
-                minWidth="300"
-                maxWidth="300"
-                prefHeight="50" />
-
-        <Label fx:id="statusLabel" />
-
-        <Button text="Back"
-                fx:id="backButton"
-                onAction="#handleBack"
-                prefWidth="300"
-                minWidth="300"
-                maxWidth="300"
-                prefHeight="50" />
-    </VBox>
-</AnchorPane>
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.EditProductController" styleClass="page">
+    <top>
+        <HBox styleClass="top-bar">
+            <Button fx:id="backButton" text="Back" onAction="#handleBack">
+                <graphic><Region styleClass="icon, icon-back" /></graphic>
+            </Button>
+            <VBox>
+                <Label text="Edit product" styleClass="page-title" />
+                <Label text="Change a product's type, variant or price" styleClass="page-subtitle" />
+            </VBox>
+        </HBox>
+    </top>
+    <center>
+        <StackPane>
+            <padding><Insets top="20" right="24" bottom="20" left="24" /></padding>
+            <VBox styleClass="card" spacing="14" prefWidth="520" maxWidth="520" maxHeight="-Infinity">
+                <VBox spacing="6">
+                    <Label text="Product to edit" styleClass="field-label" />
+                    <ComboBox fx:id="productComboBox" promptText="Choose a product" accessibleText="Product to edit" maxWidth="Infinity" />
+                </VBox>
+                <Separator />
+                <VBox spacing="6">
+                    <Label text="Product type" styleClass="field-label" />
+                    <ComboBox fx:id="typeComboBox" promptText="Choose a type" accessibleText="Product type" maxWidth="Infinity" />
+                </VBox>
+                <VBox spacing="6">
+                    <Label text="Variant" styleClass="field-label" />
+                    <TextField fx:id="variantField" promptText="Product variant" accessibleText="Product variant" maxWidth="Infinity" />
+                </VBox>
+                <VBox spacing="6">
+                    <Label text="Price (Rp)" styleClass="field-label" />
+                    <TextField fx:id="priceField" promptText="For example 25000" accessibleText="Price in rupiah" maxWidth="Infinity" />
+                    <Label fx:id="priceHint" styleClass="hint" />
+                </VBox>
+                <Button text="Save changes" onAction="#handleSaveChanges" styleClass="primary, big" maxWidth="Infinity" />
+                <Label fx:id="statusLabel" styleClass="status" wrapText="true" minHeight="-Infinity" />
+            </VBox>
+        </StackPane>
+    </center>
+</BorderPane>

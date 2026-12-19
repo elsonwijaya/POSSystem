@@ -2,23 +2,23 @@
 
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<DialogPane xmlns:fx="http://javafx.com/fxml">
+<DialogPane styleClass="wide" xmlns:fx="http://javafx.com/fxml" prefWidth="680" prefHeight="480">
     <content>
-        <VBox spacing="10" alignment="CENTER">
-            <padding>
-                <Insets top="10" right="10" bottom="10" left="10"/>
-            </padding>
-
-            <Label text="Product Sales Statistics" style="-fx-font-size: 18px; -fx-font-weight: bold;"/>
+        <VBox spacing="14">
+            <VBox spacing="2">
+                <Label text="Product Sales Statistics" styleClass="page-title"/>
+                <Label text="All-time sales, best sellers first" styleClass="page-subtitle"/>
+            </VBox>
 
             <TableView fx:id="statsTable" VBox.vgrow="ALWAYS">
+                <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY"/></columnResizePolicy>
+                <placeholder><Label text="No products yet" styleClass="hint"/></placeholder>
                 <columns>
-                    <TableColumn fx:id="typeColumn" text="Type" prefWidth="120"/>
-                    <TableColumn fx:id="variantColumn" text="Variant" prefWidth="150"/>
-                    <TableColumn fx:id="quantityColumn" text="Quantity Sold" prefWidth="100"/>
-                    <TableColumn fx:id="totalColumn" text="Total Sales" prefWidth="150"/>
+                    <TableColumn fx:id="typeColumn" text="Type" minWidth="110" prefWidth="130" maxWidth="170"/>
+                    <TableColumn fx:id="variantColumn" text="Variant" minWidth="160" prefWidth="220"/>
+                    <TableColumn fx:id="quantityColumn" text="Quantity Sold" minWidth="125" prefWidth="130" maxWidth="150" styleClass="number"/>
+                    <TableColumn fx:id="totalColumn" text="Total Sales" minWidth="140" prefWidth="150" maxWidth="200" styleClass="number"/>
                 </columns>
             </TableView>
         </VBox>

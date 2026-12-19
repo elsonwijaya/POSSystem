@@ -8,6 +8,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.stage.Stage;
+import javafx.utils.Theme;
 
 import java.io.File;
 import java.io.IOException;
@@ -25,6 +26,9 @@ public class MainApp extends Application {
     public void start(Stage stage) {
         try {
             logSystemInfo();
+
+            // Apply the look before anything (including error dialogs) is shown
+            Theme.install();
 
             // Initialize database with error handling
             try {

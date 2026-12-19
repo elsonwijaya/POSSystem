@@ -1,14 +1,20 @@
 package javafx.controller;
 
+import javafx.application.Platform;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.fxml.FXML;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.model.CartItem;
 import javafx.model.ProductType;
 import javafx.scene.Node;
 import javafx.scene.control.*;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.scene.Scene;
@@ -17,10 +23,15 @@ import javafx.scene.Parent;
 import database.Database;
 import javafx.model.Order;
 import javafx.model.Product;
+import javafx.utils.Rupiah;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.LongStream;
 import java.util.Set;
 import javafx.util.StringConverter;
 
@@ -50,6 +61,20 @@ public class CalculateTotalController {
     private Button checkoutButton;
     @FXML
     private Button backButton;
+    @FXML
+    private HBox typeFilterBar;
+    @FXML
+    private FlowPane productTiles;
+    @FXML
+    private VBox cartRows;
+    @FXML
+    private ScrollPane cartScroll;
+    @FXML
+    private Label emptyCartLabel;
+    @FXML
+    private HBox discountRow;
+    @FXML
+    private Label discountDescriptionLabel;
 
     private Order currentOrder;
     private double lastCashGiven = 0.0;
@@ -60,7 +85,144 @@ public class CalculateTotalController {
         currentOrder = new Order();
         loadProducts();
         setupComboBoxes();
+        setupTypeFilter();
+        showTiles(null);
+
+        // Hidden rows shouldn't leave gaps
+        discountRow.visibleProperty().bind(discountLabel.visibleProperty());
+        discountRow.managedProperty().bind(discountRow.visibleProperty());
+        changeLabel.managedProperty().bind(changeLabel.visibleProperty());
+
+        refreshCartRows();
         updateCheckoutButton();
+    }
+
+    // "All" plus one filter button per product type
+    private void setupTypeFilter() {
+        ToggleGroup group = new ToggleGroup();
+        ToggleButton all = filterButton("All", null, group);
+        typeFilterBar.getChildren().add(all);
+        allProducts.stream().map(Product::getType).distinct().sorted()
+                .forEach(type -> typeFilterBar.getChildren().add(filterButton(type.getDisplayName(), type, group)));
+        all.setSelected(true);
+
+        // Keep one filter selected at all times
+        group.selectedToggleProperty().addListener((obs, oldToggle, newToggle) -> {
+            if (newToggle == null) {
+                oldToggle.setSelected(true);
+            }
+        });
+    }
+
+    private ToggleButton filterButton(String text, ProductType type, ToggleGroup group) {
+        ToggleButton button = new ToggleButton(text);
+        button.getStyleClass().add("chip");
+        button.setToggleGroup(group);
+        button.setOnAction(e -> showTiles(type));
+        return button;
+    }
+
+    private void showTiles(ProductType type) {
+        productTiles.getChildren().clear();
+        allProducts.stream()
+                .filter(product -> type == null || product.getType() == type)
+                .sorted(Comparator.comparing(Product::getType))
+                .forEach(product -> productTiles.getChildren().add(createTile(product)));
+        if (productTiles.getChildren().isEmpty()) {
+            Label empty = new Label("No products yet. Add some from the home screen.");
+            empty.getStyleClass().add("hint");
+            productTiles.getChildren().add(empty);
+        }
+    }
+
+    private Button createTile(Product product) {
+        Label typeLabel = styledLabel(product.getType().getDisplayName(), "tile-type");
+        Label nameLabel = styledLabel(product.getVariant(), "tile-name");
+        Label priceLabel = styledLabel(Rupiah.format(product.getPrice()), "tile-price");
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+        VBox content = new VBox(2, typeLabel, nameLabel, spacer, priceLabel);
+
+        Button tile = new Button();
+        tile.setGraphic(content);
+        tile.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        tile.setAccessibleText("Add " + product.getVariant());
+        tile.getStyleClass().addAll("product-tile", typeStyle(product.getType()));
+        content.prefHeightProperty().bind(tile.heightProperty().subtract(32));
+        tile.setOnAction(e -> {
+            currentOrder.addItem(product, 1);
+            cartChanged();
+        });
+        return tile;
+    }
+
+    private void cartChanged() {
+        updateTotalDisplay();
+        updateCheckoutButton();
+    }
+
+    // Redraws the cart panel, in a stable order so rows don't jump around
+    private void refreshCartRows() {
+        cartRows.getChildren().clear();
+        currentOrder.getItems().entrySet().stream()
+                .sorted(Comparator
+                        .comparing((Map.Entry<Product, Integer> entry) -> entry.getKey().getType())
+                        .thenComparing(entry -> entry.getKey().getVariant()))
+                .forEach(entry -> cartRows.getChildren().add(createCartRow(entry.getKey(), entry.getValue())));
+
+        boolean empty = currentOrder.getItems().isEmpty();
+        emptyCartLabel.setVisible(empty);
+        cartScroll.setVisible(!empty);
+    }
+
+    private HBox createCartRow(Product product, int quantity) {
+        VBox name = new VBox(
+                styledLabel(product.getVariant(), "cart-name"),
+                styledLabel(product.getType().getDisplayName(), "cart-type"));
+        name.setMinWidth(0);
+        HBox.setHgrow(name, Priority.ALWAYS);
+
+        Button less = stepButton("\u2212", "One less " + product.getVariant());
+        less.setOnAction(e -> {
+            if (quantity > 1) {
+                currentOrder.getItems().put(product, quantity - 1);
+            } else {
+                currentOrder.getItems().remove(product);
+            }
+            cartChanged();
+        });
+        Button more = stepButton("+", "One more " + product.getVariant());
+        more.setOnAction(e -> {
+            currentOrder.addItem(product, 1);
+            cartChanged();
+        });
+
+        Label quantityLabel = styledLabel(String.valueOf(quantity), "cart-qty");
+        quantityLabel.setMinWidth(Region.USE_PREF_SIZE);
+        Label lineTotal = styledLabel(Rupiah.format(product.getPrice() * quantity), "cart-line-total");
+        lineTotal.setMinWidth(92);
+        lineTotal.setAlignment(Pos.CENTER_RIGHT);
+
+        HBox row = new HBox(name, less, quantityLabel, more, lineTotal);
+        row.getStyleClass().addAll("cart-row", typeStyle(product.getType()));
+        return row;
+    }
+
+    private Button stepButton(String text, String description) {
+        Button button = new Button(text);
+        button.getStyleClass().add("step");
+        button.setAccessibleText(description);
+        return button;
+    }
+
+    private static Label styledLabel(String text, String styleClass) {
+        Label label = new Label(text);
+        label.getStyleClass().add(styleClass);
+        return label;
+    }
+
+    private static String typeStyle(ProductType type) {
+        return "type-" + type.name().toLowerCase(Locale.ROOT);
     }
 
     private void loadProducts() {
@@ -98,6 +260,15 @@ public class CalculateTotalController {
             }
         });
 
+        // Show the prompt again after the selection is cleared
+        typeComboBox.setButtonCell(new ListCell<ProductType>() {
+            @Override
+            protected void updateItem(ProductType type, boolean empty) {
+                super.updateItem(type, empty);
+                setText(empty || type == null ? typeComboBox.getPromptText() : type.getDisplayName());
+            }
+        });
+
         // Setup variant ComboBox display
         variantComboBox.setCellFactory(lv -> new ListCell<Product>() {
             @Override
@@ -106,9 +277,9 @@ public class CalculateTotalController {
                 if (empty || product == null) {
                     setText(null);
                 } else {
-                    setText(String.format("%s (Rp %,d)",
+                    setText(String.format("%s (%s)",
                             product.getVariant(),
-                            (long)product.getPrice()));
+                            Rupiah.format(product.getPrice())));
                 }
             }
         });
@@ -118,11 +289,11 @@ public class CalculateTotalController {
             protected void updateItem(Product product, boolean empty) {
                 super.updateItem(product, empty);
                 if (empty || product == null) {
-                    setText(null);
+                    setText(variantComboBox.getPromptText());
                 } else {
-                    setText(String.format("%s (Rp %,d)",
+                    setText(String.format("%s (%s)",
                             product.getVariant(),
-                            (long)product.getPrice()));
+                            Rupiah.format(product.getPrice())));
                 }
             }
         });
@@ -154,24 +325,24 @@ public class CalculateTotalController {
         double finalTotal = currentOrder.getTotal();
 
         // Update labels
-        totalLabel.setText(String.format("Subtotal: Rp %,d", (long)subtotal));
+        totalLabel.setText(Rupiah.format(subtotal));
 
         if (discount > 0) {
             discountLabel.setVisible(true);
-            discountLabel.setText(String.format("%s\nDiscount: -Rp %,d",
-                    currentOrder.getDiscountDescription(),
-                    (long)discount));
+            discountDescriptionLabel.setText(currentOrder.getDiscountDescription());
+            discountLabel.setText("\u2212" + Rupiah.format(discount));
         } else {
             discountLabel.setVisible(false);
         }
 
-        finalTotalLabel.setText(String.format("Final Total: Rp %,d", (long)finalTotal));
+        finalTotalLabel.setText(Rupiah.format(finalTotal));
+        refreshCartRows();
 
         // If we have previous cash/change information, update that display too
         if (lastCashGiven > 0) {
             changeLabel.setVisible(true);
-            changeLabel.setText(String.format("Cash: Rp %,d | Change: Rp %,d",
-                    (long)lastCashGiven, (long)lastChange));
+            changeLabel.setText(String.format("Cash: %s | Change: %s",
+                    Rupiah.format(lastCashGiven), Rupiah.format(lastChange)));
         }
     }
 
@@ -207,28 +378,72 @@ public class CalculateTotalController {
         // Create a custom dialog
         Dialog<String> dialog = new Dialog<>();
         dialog.setTitle("Payment Method");
-        dialog.setHeaderText("Select payment method or enter cash amount:");
+        dialog.setHeaderText("Select payment method or enter cash amount");
+
+        double amountDue = currentOrder.getTotal();
 
         // Create a layout for the dialog content
-        VBox layout = new VBox(10);  // 10 pixels spacing
-        layout.setPadding(new Insets(10));
+        VBox layout = new VBox(12);
+        layout.setPadding(new Insets(8, 24, 16, 24));
+        layout.setPrefWidth(460);
+        layout.getChildren().add(new VBox(
+                styledLabel("Total to pay", "sum-label"),
+                styledLabel(Rupiah.format(amountDue), "pay-due")));
 
-        // Add cash amount input field
+        // Cash amount. Separators are dropped as they are typed, so "50.000" and "50,000" both mean 50000
         TextField cashInput = new TextField();
+        cashInput.getStyleClass().add("cash-input");
         cashInput.setPromptText("Enter cash amount");
-        layout.getChildren().add(new Label("Cash Amount:"));
-        layout.getChildren().add(cashInput);
+        cashInput.setTextFormatter(new TextFormatter<String>(change -> {
+            String digits = change.getText().replaceAll("[^0-9]", "");
+            if (!digits.equals(change.getText())) {
+                change.setText(digits);
+                int caret = change.getRangeStart() + digits.length();
+                change.setCaretPosition(caret);
+                change.setAnchor(caret);
+            }
+            return change;
+        }));
+        layout.getChildren().add(new VBox(6, styledLabel("Cash amount", "field-label"), cashInput));
 
-        // Add "Correct Amount" button
+        // One-tap amounts: the exact total, then the next round sums a customer is likely to hand over
+        HBox quickAmounts = new HBox(8);
         Button correctAmountBtn = new Button("Exact Amount");
-        correctAmountBtn.setMaxWidth(Double.MAX_VALUE); // Make button full width
-        correctAmountBtn.setOnAction(e -> {
-            cashInput.setText(String.format("%.0f", currentOrder.getTotal()));
+        correctAmountBtn.setOnAction(e -> cashInput.setText(String.format("%.0f", amountDue)));
+        quickAmounts.getChildren().add(correctAmountBtn);
+        LongStream.of(50_000, 100_000)
+                .map(note -> (long) Math.ceil(amountDue / note) * note)
+                .filter(amount -> amount > amountDue)
+                .distinct()
+                .forEach(amount -> {
+                    Button quick = new Button(Rupiah.format(amount));
+                    quick.setOnAction(e -> cashInput.setText(String.valueOf(amount)));
+                    quickAmounts.getChildren().add(quick);
+                });
+        quickAmounts.getChildren().forEach(button -> {
+            HBox.setHgrow(button, Priority.ALWAYS);
+            ((Button) button).setMaxWidth(Double.MAX_VALUE);
         });
-        layout.getChildren().add(correctAmountBtn);
+        layout.getChildren().add(quickAmounts);
+
+        // Shows the change while typing
+        Label changePreview = styledLabel(" ", "section-title");
+        cashInput.textProperty().addListener((obs, oldText, newText) -> {
+            if (newText.isEmpty()) {
+                changePreview.setText(" ");
+                return;
+            }
+            double cash = Double.parseDouble(newText);
+            changePreview.setText(cash < amountDue
+                    ? Rupiah.format(cash) + " is not enough"
+                    : "Cash " + Rupiah.format(cash) + ", change " + Rupiah.format(cash - amountDue));
+        });
+        layout.getChildren().add(changePreview);
+        layout.getChildren().add(new Separator());
 
         // Add "E-Payment" button
         Button ePaymentBtn = new Button("E-Payment");
+        ePaymentBtn.getStyleClass().add("big");
         ePaymentBtn.setMaxWidth(Double.MAX_VALUE); // Make button full width
         ePaymentBtn.setOnAction(e -> {
             cashInput.setText(String.format("%.0f", currentOrder.getTotal()));
@@ -257,6 +472,8 @@ public class CalculateTotalController {
             }
             return null;
         });
+
+        Platform.runLater(cashInput::requestFocus);
 
         // Show dialog and process result
         dialog.showAndWait().ifPresent(result -> {
@@ -291,29 +508,30 @@ public class CalculateTotalController {
 
         // Update the display immediately
         changeLabel.setVisible(true);
-        changeLabel.setText(String.format("%s: Rp %,d | Change: Rp %,d",
+        changeLabel.setText(String.format("%s: %s | Change: %s",
                 isEPayment ? "E-payment" : "Cash",
-                (long)cashGiven, (long)change));
+                Rupiah.format(cashGiven), Rupiah.format(change)));
 
         // Show proceed to receipt confirmation
         Alert confirmReceipt = new Alert(Alert.AlertType.CONFIRMATION);
         confirmReceipt.setTitle("Proceed to Receipt");
         confirmReceipt.setHeaderText("Transaction Complete");
 
-        StringBuilder contentText = new StringBuilder();
-        contentText.append(String.format("Subtotal: Rp %,d\n", (long)currentOrder.getSubtotal()));
-
+        VBox summary = new VBox(8);
+        summary.setPadding(new Insets(8, 24, 16, 24));
+        summary.setPrefWidth(420);
+        summary.getChildren().add(summaryRow("Subtotal", Rupiah.format(currentOrder.getSubtotal()), "sum-value"));
         if (currentOrder.getDiscount() > 0) {
-            contentText.append(String.format("%s\n", currentOrder.getDiscountDescription()));
-            contentText.append(String.format("Discount: -Rp %,d\n", (long)currentOrder.getDiscount()));
+            summary.getChildren().add(summaryRow(currentOrder.getDiscountDescription(),
+                    "\u2212" + Rupiah.format(currentOrder.getDiscount()), "discount-text"));
         }
-
-        contentText.append(String.format("Final Total: Rp %,d\n", (long)finalTotal));
-        contentText.append(String.format("%s: Rp %,d\n", isEPayment ? "E-payment" : "Cash", (long)cashGiven));
-        contentText.append(String.format("Change: Rp %,d\n\n", (long)change));
-        contentText.append("Would you like to view the receipt?");
-
-        confirmReceipt.setContentText(contentText.toString());
+        summary.getChildren().addAll(
+                summaryRow("Final total", Rupiah.format(finalTotal), "section-title"),
+                summaryRow(isEPayment ? "E-payment" : "Cash", Rupiah.format(cashGiven), "sum-value"),
+                new Separator(),
+                summaryRow("Change", Rupiah.format(change), "pay-due"),
+                styledLabel("Would you like to view the receipt?", "sum-label"));
+        confirmReceipt.getDialogPane().setContent(summary);
 
         confirmReceipt.showAndWait().ifPresent(response -> {
             if (response == ButtonType.OK) {
@@ -326,6 +544,14 @@ public class CalculateTotalController {
                 }
             }
         });
+    }
+
+    private HBox summaryRow(String label, String value, String valueStyle) {
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        HBox row = new HBox(styledLabel(label, "sum-label"), spacer, styledLabel(value, valueStyle));
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private void loadReceiptView(double cashGiven, double change, boolean isEPayment) {
@@ -431,10 +657,10 @@ public class CalculateTotalController {
         quantityColumn.setCellValueFactory(data ->
                 new SimpleIntegerProperty(data.getValue().getQuantity()).asObject());
         priceColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(String.format("Rp %,d",
-                        (long)data.getValue().getProduct().getPrice())));
+                new SimpleStringProperty(Rupiah.format(
+                        data.getValue().getProduct().getPrice())));
         totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(String.format("Rp %,d",
-                        (long)(data.getValue().getProduct().getPrice() * data.getValue().getQuantity()))));
+                new SimpleStringProperty(Rupiah.format(
+                        data.getValue().getProduct().getPrice() * data.getValue().getQuantity())));
     }
 }

@@ -1,22 +1,120 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
+<?import javafx.scene.shape.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.HomePageController">
-    <children>
-        <VBox alignment="CENTER" spacing="20" layoutX="50" layoutY="50" AnchorPane.leftAnchor="50" AnchorPane.rightAnchor="50">
-            <Label text="Welcome to the POS System" styleClass="header" />
-            <Button fx:id="calculateTotalButton" text="Calculate Total" onAction="#handleNavigateToCalculateTotal"
-                    prefWidth="200" prefHeight="50" styleClass="large-button" />
-            <Button fx:id="addProductButton" text="Add Product" onAction="#handleNavigateToAddProduct"
-                    prefWidth="200" prefHeight="50" styleClass="large-button" />
-            <Button fx:id="editProductButton" text="Edit Product" onAction="#handleNavigateToEditProduct"
-                    prefWidth="200" prefHeight="50" styleClass="large-button" />
-            <Button fx:id="removeProductButton" text="Remove Product" onAction="#handleNavigateToRemoveProduct"
-                    prefWidth="200" prefHeight="50" styleClass="large-button" />
-            <Button fx:id="orderHistoryButton" text="Order History" onAction="#handleNavigateToOrderHistory"
-                    prefWidth="200" prefHeight="50" styleClass="large-button" />
+<HBox xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.HomePageController" styleClass="page">
+    <!-- Brand panel -->
+    <VBox styleClass="home-brand" minWidth="400" prefWidth="400" maxWidth="400" spacing="10">
+        <Label text="secondcourse." styleClass="home-wordmark" />
+        <Label text="Welcome back. Ready for the next order?" styleClass="home-greeting" wrapText="true" />
+        <Region VBox.vgrow="ALWAYS" />
+        <!-- Cube cake, tart and pudding on a plate -->
+        <Pane minWidth="320" prefWidth="320" maxWidth="320" minHeight="126" prefHeight="126" maxHeight="126" mouseTransparent="true">
+            <Circle centerX="46" centerY="36" radius="11" styleClass="home-berry" />
+            <Rectangle x="0" y="46" width="92" height="14" styleClass="home-cream" />
+            <Rectangle x="0" y="60" width="92" height="24" styleClass="home-sponge" />
+            <Rectangle x="0" y="84" width="92" height="12" styleClass="home-cream" />
+            <Rectangle x="0" y="96" width="92" height="24" styleClass="home-sponge" />
+
+            <Circle centerX="134" centerY="80" radius="13" styleClass="home-berry" />
+            <Circle centerX="160" centerY="78" radius="13" styleClass="home-berry" />
+            <Circle centerX="186" centerY="80" radius="13" styleClass="home-berry" />
+            <SVGPath content="M114 90 H206 L197 120 H123 Z" styleClass="home-crust" />
+            <Rectangle x="108" y="85" width="104" height="10" arcWidth="10" arcHeight="10" styleClass="home-sponge" />
+
+            <SVGPath content="M244 62 Q246 56 252 56 H296 Q302 56 304 62 L316 120 H232 Z" styleClass="home-custard" />
+            <SVGPath content="M244 62 Q246 56 252 56 H296 Q302 56 304 62 L307 78 Q300 88 292 79 Q284 72 276 82 Q266 92 258 80 Q250 74 241 78 Z" styleClass="home-caramel" />
+
+            <Rectangle x="0" y="120" width="320" height="5" arcWidth="5" arcHeight="5" styleClass="home-plate" />
+        </Pane>
+    </VBox>
+
+    <!-- Actions -->
+    <StackPane HBox.hgrow="ALWAYS">
+        <padding><Insets top="40" right="40" bottom="40" left="40" /></padding>
+        <VBox alignment="CENTER" spacing="18" maxWidth="900">
+            <Button fx:id="calculateTotalButton" onAction="#handleNavigateToCalculateTotal" styleClass="home-hero"
+                    contentDisplay="GRAPHIC_ONLY" accessibleText="New sale. Calculate total and take payment"
+                    prefHeight="250" maxWidth="Infinity" maxHeight="320" VBox.vgrow="ALWAYS">
+                <graphic>
+                    <HBox alignment="CENTER_LEFT" spacing="28">
+                        <StackPane styleClass="home-badge"><Region styleClass="icon, icon-cart" /></StackPane>
+                        <VBox alignment="CENTER_LEFT" spacing="4">
+                            <Label text="New sale" styleClass="home-card-title" />
+                            <Label text="Calculate total and take payment" styleClass="home-card-subtitle" />
+                        </VBox>
+                    </HBox>
+                </graphic>
+            </Button>
+
+            <GridPane hgap="18" vgap="18" prefHeight="320" maxHeight="400" VBox.vgrow="ALWAYS">
+                <columnConstraints>
+                    <ColumnConstraints percentWidth="50" />
+                    <ColumnConstraints percentWidth="50" />
+                </columnConstraints>
+                <rowConstraints>
+                    <RowConstraints percentHeight="50" />
+                    <RowConstraints percentHeight="50" />
+                </rowConstraints>
+                <Button fx:id="orderHistoryButton" onAction="#handleNavigateToOrderHistory" styleClass="home-card"
+                        contentDisplay="GRAPHIC_ONLY" accessibleText="Order history. Past orders and sales totals"
+                        maxWidth="Infinity" maxHeight="Infinity"
+                        GridPane.rowIndex="0" GridPane.columnIndex="0">
+                    <graphic>
+                        <HBox alignment="CENTER_LEFT" spacing="16">
+                            <StackPane styleClass="home-badge"><Region styleClass="icon, icon-chart" /></StackPane>
+                            <VBox alignment="CENTER_LEFT" spacing="2">
+                                <Label text="Order history" styleClass="home-card-title" />
+                                <Label text="Past orders and sales totals" styleClass="home-card-subtitle" />
+                            </VBox>
+                        </HBox>
+                    </graphic>
+                </Button>
+                <Button fx:id="addProductButton" onAction="#handleNavigateToAddProduct" styleClass="home-card"
+                        contentDisplay="GRAPHIC_ONLY" accessibleText="Add product. Put a new item on the menu"
+                        maxWidth="Infinity" maxHeight="Infinity"
+                        GridPane.rowIndex="0" GridPane.columnIndex="1">
+                    <graphic>
+                        <HBox alignment="CENTER_LEFT" spacing="16">
+                            <StackPane styleClass="home-badge"><Region styleClass="icon, icon-plus" /></StackPane>
+                            <VBox alignment="CENTER_LEFT" spacing="2">
+                                <Label text="Add product" styleClass="home-card-title" />
+                                <Label text="Put a new item on the menu" styleClass="home-card-subtitle" />
+                            </VBox>
+                        </HBox>
+                    </graphic>
+                </Button>
+                <Button fx:id="editProductButton" onAction="#handleNavigateToEditProduct" styleClass="home-card"
+                        contentDisplay="GRAPHIC_ONLY" accessibleText="Edit product. Change a name, type or price"
+                        maxWidth="Infinity" maxHeight="Infinity"
+                        GridPane.rowIndex="1" GridPane.columnIndex="0">
+                    <graphic>
+                        <HBox alignment="CENTER_LEFT" spacing="16">
+                            <StackPane styleClass="home-badge"><Region styleClass="icon, icon-edit" /></StackPane>
+                            <VBox alignment="CENTER_LEFT" spacing="2">
+                                <Label text="Edit product" styleClass="home-card-title" />
+                                <Label text="Change a name, type or price" styleClass="home-card-subtitle" />
+                            </VBox>
+                        </HBox>
+                    </graphic>
+                </Button>
+                <Button fx:id="removeProductButton" onAction="#handleNavigateToRemoveProduct" styleClass="home-card, home-remove"
+                        contentDisplay="GRAPHIC_ONLY" accessibleText="Remove product. Take an item off the menu"
+                        maxWidth="Infinity" maxHeight="Infinity"
+                        GridPane.rowIndex="1" GridPane.columnIndex="1">
+                    <graphic>
+                        <HBox alignment="CENTER_LEFT" spacing="16">
+                            <StackPane styleClass="home-badge"><Region styleClass="icon, icon-trash" /></StackPane>
+                            <VBox alignment="CENTER_LEFT" spacing="2">
+                                <Label text="Remove product" styleClass="home-card-title" />
+                                <Label text="Take an item off the menu" styleClass="home-card-subtitle" />
+                            </VBox>
+                        </HBox>
+                    </graphic>
+                </Button>
+            </GridPane>
         </VBox>
-    </children>
-</AnchorPane>
+    </StackPane>
+</HBox>

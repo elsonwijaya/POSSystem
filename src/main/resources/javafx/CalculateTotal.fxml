@@ -1,103 +1,85 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.CalculateTotalController">
-    <VBox alignment="CENTER"
-          AnchorPane.leftAnchor="50"
-          AnchorPane.rightAnchor="50"
-          AnchorPane.topAnchor="50"
-          AnchorPane.bottomAnchor="50">
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.CalculateTotalController"
+            styleClass="page">
+    <top>
+        <HBox styleClass="top-bar">
+            <Button fx:id="backButton" text="Back" onAction="#handleBack">
+                <graphic><Region styleClass="icon, icon-back" /></graphic>
+            </Button>
+            <VBox>
+                <Label text="New sale" styleClass="page-title" />
+                <Label text="Tap an item to add it to the cart" styleClass="page-subtitle" />
+            </VBox>
+        </HBox>
+    </top>
 
-        <!-- Input Section -->
-        <VBox alignment="CENTER" spacing="20">
-            <Label text="Select Product Type:" style="-fx-font-size: 16px;" />
-            <ComboBox fx:id="typeComboBox"
-                      prefWidth="300"
-                      minWidth="300"
-                      maxWidth="300"
-                      prefHeight="40"/>
+    <center>
+        <VBox spacing="16">
+            <padding><Insets top="18" right="20" bottom="18" left="24" /></padding>
 
-            <Label text="Select Variant:" style="-fx-font-size: 16px;" />
-            <ComboBox fx:id="variantComboBox"
-                      prefWidth="300"
-                      minWidth="300"
-                      maxWidth="300"
-                      prefHeight="40"/>
+            <!-- Product type filter, filled by the controller -->
+            <HBox fx:id="typeFilterBar" spacing="10" />
 
-            <Label text="Quantity:" style="-fx-font-size: 16px;" />
-            <TextField fx:id="quantityTextField"
-                       prefWidth="300"
-                       minWidth="300"
-                       maxWidth="300"
-                       prefHeight="40" />
+            <!-- Product tiles, filled by the controller -->
+            <ScrollPane fx:id="tileScroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="tile-scroll"
+                        VBox.vgrow="ALWAYS">
+                <FlowPane fx:id="productTiles" hgap="12" vgap="12" />
+            </ScrollPane>
 
-            <Button fx:id="addButton"
-                    text="Add"
-                    onAction="#handleAddButton"
-                    prefWidth="300"
-                    minWidth="300"
-                    maxWidth="300"
-                    prefHeight="50"
-                    style="-fx-font-size: 16px;" />
-
-            <Button fx:id="viewCartButton"
-                    text="View Cart"
-                    onAction="#handleViewCart"
-                    prefWidth="300"
-                    minWidth="300"
-                    maxWidth="300"
-                    prefHeight="50"
-                    style="-fx-font-size: 16px; -fx-background-color: #4CAF50; -fx-text-fill: white;" />
+            <!-- For larger quantities -->
+            <VBox spacing="8">
+                <Label text="Add several at once" styleClass="field-label" />
+                <HBox spacing="10" alignment="CENTER_LEFT">
+                    <ComboBox fx:id="typeComboBox" promptText="Type" prefWidth="150" minWidth="130" />
+                    <ComboBox fx:id="variantComboBox" promptText="Variant" maxWidth="Infinity" HBox.hgrow="ALWAYS" />
+                    <TextField fx:id="quantityTextField" promptText="Qty" prefWidth="80" minWidth="70"
+                               onAction="#handleAddButton" />
+                    <Button fx:id="addButton" text="Add" onAction="#handleAddButton" minWidth="84" />
+                </HBox>
+            </VBox>
         </VBox>
+    </center>
 
-        <!-- Total Section with minimal spacing -->
-        <VBox alignment="CENTER" spacing="5">
-            <padding>
-                <Insets top="20" />
-            </padding>
+    <right>
+        <VBox styleClass="cart-panel" prefWidth="390" minWidth="390" maxWidth="390">
+            <HBox alignment="CENTER_LEFT">
+                <Label text="Cart" styleClass="page-title" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Button fx:id="viewCartButton" text="View Cart" onAction="#handleViewCart" styleClass="link" />
+            </HBox>
 
-            <Label fx:id="totalLabel"
-                   text="Subtotal: Rp 0"
-                   style="-fx-font-size: 16px;" />
+            <StackPane VBox.vgrow="ALWAYS">
+                <Label fx:id="emptyCartLabel" text="No items yet" styleClass="hint" />
+                <ScrollPane fx:id="cartScroll" fitToWidth="true" hbarPolicy="NEVER" styleClass="cart-scroll">
+                    <VBox fx:id="cartRows" />
+                </ScrollPane>
+            </StackPane>
 
-            <Label fx:id="discountLabel"
-                   style="-fx-font-size: 16px; -fx-text-fill: #2ecc71;"
-                   visible="false" />
+            <VBox spacing="6">
+                <HBox alignment="CENTER_LEFT">
+                    <Label text="Subtotal" styleClass="sum-label" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label fx:id="totalLabel" text="Rp 0" styleClass="sum-value" />
+                </HBox>
+                <HBox fx:id="discountRow" alignment="CENTER_LEFT">
+                    <Label fx:id="discountDescriptionLabel" styleClass="discount-text" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label fx:id="discountLabel" styleClass="discount-text" visible="false" />
+                </HBox>
+                <HBox alignment="BASELINE_LEFT">
+                    <Label text="Total" styleClass="grand-label" />
+                    <Region HBox.hgrow="ALWAYS" />
+                    <Label fx:id="finalTotalLabel" text="Rp 0" styleClass="grand-total" />
+                </HBox>
+                <Label fx:id="changeLabel" styleClass="hint" visible="false" />
+            </VBox>
 
-            <Label fx:id="finalTotalLabel"
-                   text="Final Total: Rp 0"
-                   style="-fx-font-weight: bold; -fx-font-size: 18px;" />
-
-            <Label fx:id="changeLabel"
-                   style="-fx-font-size: 16px;"
-                   visible="false" />
+            <Button fx:id="checkoutButton" text="Checkout" onAction="#handleCheckout" maxWidth="Infinity"
+                    styleClass="primary, big" />
         </VBox>
-
-        <!-- Action Buttons with minimal spacing -->
-        <VBox alignment="CENTER" spacing="10">
-            <padding>
-                <Insets top="5" />
-            </padding>
-
-            <Button fx:id="checkoutButton"
-                    text="Checkout"
-                    onAction="#handleCheckout"
-                    prefWidth="300"
-                    minWidth="300"
-                    maxWidth="300"
-                    prefHeight="50"
-                    style="-fx-font-size: 16px;" />
-
-            <Button fx:id="backButton"
-                    text="Back"
-                    onAction="#handleBack"
-                    prefWidth="300"
-                    minWidth="300"
-                    maxWidth="300"
-                    prefHeight="50"
-                    style="-fx-font-size: 16px;" />
-        </VBox>
-    </VBox>
-</AnchorPane>
+    </right>
+</BorderPane>

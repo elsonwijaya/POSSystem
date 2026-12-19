@@ -1,0 +1,207 @@
+/* Shared look for every screen and dialog, layered on top of the AtlantaFX PrimerLight theme. */
+
+.root {
+    -pine: #17695a;
+    -pine-dark: #0f4a3f;
+    -pine-soft: #e3f0ec;
+    -ink: #1b2422;
+    -ink-soft: #5d6b67;
+    -line: #dde3e1;
+    -canvas: #f3f6f5;
+    -danger: #c2362f;
+    -danger-soft: #fbeae8;
+
+    /* One colour per product type */
+    -cake: #a85f12;
+    -cake-soft: #fdf0dd;
+    -tart: #b32a55;
+    -tart-soft: #fce9ef;
+    -pudding: #6a4bb0;
+    -pudding-soft: #f0ebfb;
+
+    -color-accent-fg: -pine;
+    -color-accent-emphasis: -pine;
+    -color-accent-muted: #8fc1b5;
+    -color-accent-subtle: -pine-soft;
+    -color-fg-default: -ink;
+    -color-fg-muted: -ink-soft;
+    -color-border-default: -line;
+    -color-danger-fg: -danger;
+    -color-danger-emphasis: -danger;
+
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 15px;
+}
+
+.label { -fx-text-fill: -ink; }
+
+/* ---------- Page frame ---------- */
+.page { -fx-background-color: -canvas; }
+
+.top-bar {
+    -fx-background-color: white;
+    -fx-border-color: transparent transparent -line transparent;
+    -fx-padding: 12px 24px 12px 24px;
+    -fx-spacing: 16px;
+    -fx-alignment: center-left;
+}
+.page-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 22px; }
+.page-subtitle { -fx-text-fill: -ink-soft; -fx-font-size: 14px; }
+
+.card {
+    -fx-background-color: white;
+    -fx-background-radius: 14px;
+    -fx-border-color: -line;
+    -fx-border-radius: 14px;
+    -fx-padding: 24px;
+}
+.section-title { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 17px; }
+.field-label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 14px; }
+.hint { -fx-text-fill: -ink-soft; -fx-font-size: 13px; }
+.status { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 14px; -fx-text-fill: -pine; }
+
+/* ---------- Buttons ---------- */
+.button {
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-font-size: 15px;
+    -fx-min-height: 44px;
+    -fx-padding: 0 18px 0 18px;
+    -fx-background-radius: 10px;
+    -fx-border-radius: 10px;
+    -fx-background-insets: 0;
+    -fx-background-color: white;
+    -fx-border-color: -line;
+    -fx-text-fill: -ink;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+.button:hover { -fx-background-color: -canvas; }
+.button:pressed { -fx-background-color: -line; }
+.button:focused { -fx-border-color: -pine; }
+.button:disabled { -fx-opacity: 0.45; }
+
+.button.primary, .dialog-pane > .button-bar > .container > .button:default {
+    -fx-background-color: -pine;
+    -fx-border-color: -pine;
+    -fx-text-fill: white;
+}
+.button.primary:hover, .dialog-pane > .button-bar > .container > .button:default:hover {
+    -fx-background-color: -pine-dark;
+    -fx-border-color: -pine-dark;
+}
+.button.danger { -fx-background-color: -danger; -fx-border-color: -danger; -fx-text-fill: white; }
+.button.danger:hover { -fx-background-color: #9c2822; -fx-border-color: #9c2822; }
+.button.danger-soft { -fx-background-color: -danger-soft; -fx-border-color: -danger-soft; -fx-text-fill: -danger; }
+.button.danger-soft .icon { -fx-background-color: -danger; }
+.button.danger-soft:hover { -fx-background-color: #f6d5d2; }
+.button.big { -fx-min-height: 58px; -fx-font-size: 18px; }
+
+/* ---------- Icons: put one on a Region, e.g. styleClass="icon, icon-back" ---------- */
+.icon {
+    -fx-background-color: -ink;
+    -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+    -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
+}
+.icon.on-dark { -fx-background-color: white; }
+.icon-back { -fx-shape: "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"; }
+.icon-plus { -fx-shape: "M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"; }
+.icon-edit { -fx-shape: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"; }
+.icon-trash { -fx-shape: "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"; }
+.icon-chart { -fx-shape: "M5 9h3v11H5zM10.5 4h3v16h-3zM16 13h3v7h-3z"; }
+.icon-cart { -fx-shape: "M7 18c-1.1 0-1.99.9-1.99 2S5.9 22 7 22s2-.9 2-2-.9-2-2-2zM1 2v2h2l3.6 7.59-1.35 2.45c-.16.28-.25.61-.25.96 0 1.1.9 2 2 2h12v-2H7.42c-.14 0-.25-.11-.25-.25l.03-.12.9-1.63h7.45c.75 0 1.41-.41 1.75-1.03l3.58-6.49C20.95 4.69 20.5 4 20 4H5.21l-.94-2H1zm16 16c-1.1 0-1.99.9-1.99 2s.89 2 1.99 2 2-.9 2-2-.9-2-2-2z"; }
+
+/* ---------- Inputs ---------- */
+.text-field, .combo-box, .date-picker {
+    -fx-font-size: 16px;
+    -fx-min-height: 46px;
+    -fx-pref-height: 46px;
+}
+.text-field, .combo-box { -fx-background-radius: 10px; -fx-border-radius: 10px; }
+.text-field { -fx-background-insets: 0; -fx-background-color: white; -fx-border-color: #c3cdca; }
+.text-field:focused { -fx-border-color: -pine; -fx-border-width: 2px; }
+.combo-box { -fx-background-insets: 0; -fx-background-color: white; -fx-border-color: #c3cdca; }
+.combo-box:focused, .combo-box:showing { -fx-border-color: -pine; }
+.date-picker > .text-field { -fx-background-radius: 10px 0 0 10px; -fx-border-radius: 10px 0 0 10px; }
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell {
+    -fx-font-size: 16px;
+    -fx-padding: 11px 14px 11px 14px;
+}
+
+/* ---------- Tables ---------- */
+.table-view { -fx-background-color: white; -fx-border-color: -line; -fx-border-radius: 10px; -fx-background-radius: 10px; -fx-fixed-cell-size: 44px; -fx-padding: 1px; }
+/* Columns always fit the width, so the sideways scroll bar is never needed */
+.table-view > .virtual-flow > .scroll-bar:horizontal { -fx-pref-height: 0; -fx-max-height: 0; -fx-opacity: 0; }
+.table-view .column-header { -fx-background-color: -canvas; -fx-size: 40px; }
+.table-view .column-header-background { -fx-background-color: -canvas; -fx-background-radius: 10px 10px 0 0; }
+.table-view .column-header > .label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 13px; -fx-text-fill: -ink-soft; -fx-alignment: center-left; }
+.table-cell { -fx-font-size: 15px; -fx-alignment: center-left; }
+.table-cell.number, .table-view .column-header.number > .label { -fx-alignment: center-right; }
+.table-cell.number { -fx-padding: 0 16px 0 8px; }
+.table-row-cell:selected { -fx-background-color: -pine-soft; }
+.table-row-cell:selected > .table-cell { -fx-text-fill: -pine-dark; -fx-font-family: "Segoe UI Semibold"; }
+
+/* ---------- Dialogs ---------- */
+.dialog-pane { -fx-background-color: white; -fx-min-width: 420px; }
+.dialog-pane.wide { -fx-max-width: 780px; }
+.dialog-pane > .header-panel { -fx-background-color: white; -fx-padding: 22px 24px 8px 24px; }
+.dialog-pane > .header-panel > .label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 20px; }
+.dialog-pane > .content { -fx-padding: 16px 24px 16px 24px; }
+.dialog-pane > .content.label { -fx-font-size: 16px; -fx-line-spacing: 4px; }
+.dialog-pane > .button-bar > .container { -fx-padding: 8px 24px 20px 24px; }
+.dialog-pane > .button-bar > .container > .button { -fx-min-width: 110px; -fx-min-height: 48px; }
+
+/* Alerts: no stock icons; errors get a red edge instead */
+.alert.dialog-pane { -fx-graphic: null; }
+.alert.dialog-pane > .graphic-container { -fx-padding: 0; }
+.alert.error.dialog-pane { -fx-border-color: -danger transparent transparent transparent; -fx-border-width: 5px 0 0 0; }
+
+/* ---------- Product type colours (used on tiles, cart rows and badges) ---------- */
+.type-cube_cake { -type: -cake; -type-soft: -cake-soft; }
+.type-tart { -type: -tart; -type-soft: -tart-soft; }
+.type-pudding { -type: -pudding; -type-soft: -pudding-soft; }
+
+/* ---------- Checkout ---------- */
+.chip {
+    -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px;
+    -fx-min-height: 44px; -fx-padding: 0 20px 0 20px;
+    -fx-background-insets: 0; -fx-background-radius: 22px; -fx-border-radius: 22px;
+    -fx-background-color: white; -fx-border-color: -line; -fx-text-fill: -ink; -fx-cursor: hand;
+}
+.chip:hover { -fx-background-color: -pine-soft; }
+.chip:selected { -fx-background-color: -ink; -fx-border-color: -ink; -fx-text-fill: white; }
+
+.tile-scroll, .tile-scroll > .viewport, .cart-scroll, .cart-scroll > .viewport { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; -fx-border-width: 0; }
+
+.product-tile {
+    -fx-background-color: -type-soft;
+    -fx-border-color: transparent;
+    -fx-border-width: 2px;
+    -fx-background-radius: 14px; -fx-border-radius: 14px;
+    -fx-pref-width: 170px; -fx-pref-height: 130px; -fx-min-height: 130px;
+    -fx-padding: 14px 16px 14px 16px;
+    -fx-alignment: top-left;
+}
+.product-tile:hover { -fx-background-color: -type-soft; -fx-border-color: -type; }
+.product-tile:pressed { -fx-background-color: -type-soft; -fx-border-color: -type; -fx-translate-y: 2px; }
+.product-tile:focused { -fx-border-color: -type; }
+.tile-type { -fx-text-fill: -type; -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 12px; }
+.tile-name { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 17px; -fx-wrap-text: true; }
+.tile-price { -fx-font-size: 15px; -fx-text-fill: -ink-soft; }
+
+.cart-panel { -fx-background-color: white; -fx-border-color: transparent transparent transparent -line; -fx-padding: 18px 20px 20px 20px; -fx-spacing: 12px; }
+.cart-row { -fx-padding: 10px 0 10px 0; -fx-border-color: transparent transparent -line transparent; -fx-alignment: center-left; -fx-spacing: 8px; }
+.cart-name { -fx-wrap-text: true; -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.cart-type { -fx-font-size: 13px; -fx-text-fill: -type; }
+.cart-line-total { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.cart-qty { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 17px; -fx-min-width: 30px; -fx-alignment: center; }
+.button.step { -fx-min-width: 42px; -fx-max-width: 42px; -fx-min-height: 42px; -fx-max-height: 42px; -fx-padding: 0; -fx-font-size: 20px; }
+.button.link { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: -pine; -fx-padding: 0 8px 0 8px; }
+.button.link:hover { -fx-background-color: -pine-soft; }
+
+.sum-label { -fx-text-fill: -ink-soft; -fx-font-size: 15px; }
+.sum-value { -fx-font-size: 15px; }
+.discount-text { -fx-text-fill: -pine; -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.grand-label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 18px; }
+.grand-total { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 32px; }
+.pay-due { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 38px; -fx-text-fill: -pine-dark; }
+.text-field.cash-input { -fx-font-size: 24px; -fx-min-height: 60px; -fx-pref-height: 60px; }

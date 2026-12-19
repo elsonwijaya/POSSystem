@@ -1,0 +1,55 @@
+@import "app.css";
+
+/* Order history and receipt screens. Colours come from app.css. */
+
+/* ---------- Order history ---------- */
+.card.records-card { -fx-padding: 20px; }
+
+.sales-total {
+    -fx-font-family: "Segoe UI Semibold";
+    -fx-font-size: 22px;
+    -fx-text-fill: -pine-dark;
+    -fx-background-color: -pine-soft;
+    -fx-background-radius: 10px;
+    -fx-padding: 6px 18px 6px 18px;
+}
+
+/* ---------- Receipt ---------- */
+.receipt-scroll, .receipt-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+}
+.receipt-paper {
+    -fx-background-color: white;
+    -fx-background-radius: 4px;
+    -fx-border-color: -line;
+    -fx-border-radius: 4px;
+    -fx-padding: 30px 28px 30px 28px;
+    -fx-spacing: 14px;
+}
+.receipt-shop { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 28px; }
+.receipt-slogan { -fx-font-size: 12px; -fx-text-fill: -ink-soft; }
+.receipt-rule {
+    -fx-min-height: 1px;
+    -fx-pref-height: 1px;
+    -fx-max-height: 1px;
+    -fx-border-color: #9aa6a2 transparent transparent transparent;
+    -fx-border-width: 1px 0 0 0;
+    -fx-border-style: segments(5, 4);
+}
+.receipt-item { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 15px; }
+.receipt-detail { -fx-font-size: 13px; -fx-text-fill: -ink-soft; }
+.receipt-amount { -fx-font-size: 15px; }
+.receipt-discount { -fx-font-size: 15px; -fx-text-fill: -pine; }
+.receipt-total-label { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 18px; }
+.receipt-total { -fx-font-family: "Segoe UI Semibold"; -fx-font-size: 28px; }
+
+.action-bar {
+    -fx-background-color: white;
+    -fx-border-color: -line transparent transparent transparent;
+    -fx-padding: 14px 24px 14px 24px;
+    -fx-spacing: 12px;
+    -fx-alignment: center;
+}
