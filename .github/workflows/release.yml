@@ -1,0 +1,56 @@
+name: Build Windows installer
+
+# Push a tag like v1.4.0 to build the installer and publish it as a GitHub Release.
+# "Run workflow" on the Actions tab builds it without releasing (download it from the run's Artifacts).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # jpackage on JDK 17 needs WiX 3 to build a Windows installer; runner images don't reliably ship it
+      - name: Install WiX 3.14
+        run: |
+          Invoke-WebRequest -Uri https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip -OutFile wix.zip
+          Expand-Archive wix.zip -DestinationPath "$env:RUNNER_TEMP\wix"
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\wix"
+
+      - name: Check tag matches appVersion
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          $version = (Select-String -Path gradle.properties -Pattern '^appVersion=(.+)$').Matches[0].Groups[1].Value.Trim()
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            Write-Error "Tag ${{ github.ref_name }} does not match appVersion=$version in gradle.properties"
+            exit 1
+          }
+
+      - name: Test and build installer (jlink + jpackage)
+        run: .\gradlew.bat --no-daemon test jpackage
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: POSSystem-installer
+          path: build/installers/*.exe
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $exe = Get-ChildItem build/installers/*.exe | Select-Object -First 1
+          gh release create "${{ github.ref_name }}" "$($exe.FullName)" --title "POSSystem ${{ github.ref_name }}" --generate-notes

@@ -45,3 +45,7 @@ Thumbs.db
 versions/
 # Local databases (live data is in %APPDATA%\POSSystem)
 *.db
+# Installers are built by CI and published on GitHub Releases, never committed
+installers/
+*.exe
+*.msi
