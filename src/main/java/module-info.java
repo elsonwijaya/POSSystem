@@ -7,6 +7,7 @@ module org.example.posystem {
     requires org.xerial.sqlitejdbc;
     requires java.desktop;
     requires escpos.coffee;
+    requires atlantafx.base;
 
     // Open more packages to allow reflection access
     opens javafx to javafx.fxml, javafx.graphics;

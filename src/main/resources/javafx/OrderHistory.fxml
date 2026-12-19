@@ -1,52 +1,75 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.OrderHistoryController">
-    <VBox spacing="10" AnchorPane.topAnchor="10" AnchorPane.leftAnchor="10"
-          AnchorPane.rightAnchor="10" AnchorPane.bottomAnchor="10">
-
-        <HBox alignment="CENTER_LEFT" spacing="20">
-            <Label text="Order History" style="-fx-font-size: 20px; -fx-font-weight: bold;" />
-            <Label fx:id="totalLabel" style="-fx-font-size: 16px;" />
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.OrderHistoryController"
+            styleClass="page" stylesheets="@../css/records.css">
+    <top>
+        <HBox styleClass="top-bar">
+            <Button fx:id="backButton" text="Back" onAction="#handleBack">
+                <graphic><Region styleClass="icon, icon-back" /></graphic>
+            </Button>
+            <VBox>
+                <Label text="Order History" styleClass="page-title" />
+                <Label text="Look up past orders and sales" styleClass="page-subtitle" />
+            </VBox>
+            <Region HBox.hgrow="ALWAYS" />
+            <Label fx:id="totalLabel" styleClass="sales-total" minWidth="-Infinity" />
         </HBox>
+    </top>
+    <center>
+        <VBox spacing="16">
+            <padding><Insets top="16" right="24" bottom="20" left="24" /></padding>
 
-        <HBox spacing="10" alignment="CENTER_LEFT">
-            <Label text="Filter by date:" />
-            <DatePicker fx:id="datePicker" />
-            <Button text="Apply Filter" onAction="#handleFilterByDate" />
-            <Button text="Clear Filter" onAction="#handleClearFilter" />
-        </HBox>
+            <HBox spacing="10" alignment="CENTER_LEFT">
+                <Label text="Filter by date" styleClass="field-label" minWidth="-Infinity" />
+                <DatePicker fx:id="datePicker" promptText="Pick a date" prefWidth="180" />
+                <Button text="Apply Filter" onAction="#handleFilterByDate" minWidth="-Infinity" />
+                <Button text="Clear Filter" onAction="#handleClearFilter" minWidth="-Infinity" />
+                <Region HBox.hgrow="ALWAYS" />
+                <Button text="Show Total" onAction="#handleShowTotal" styleClass="primary" minWidth="-Infinity" />
+                <Button text="Product Stats" onAction="#handleViewProductStats" minWidth="-Infinity">
+                    <graphic><Region styleClass="icon, icon-chart" /></graphic>
+                </Button>
+            </HBox>
 
-        <TableView fx:id="orderTable" VBox.vgrow="ALWAYS">
-            <columns>
-                <TableColumn fx:id="orderIdColumn" text="Order ID" />
-                <TableColumn fx:id="dateColumn" text="Date" />
-                <TableColumn fx:id="totalColumn" text="Total" />
-            </columns>
-        </TableView>
+            <HBox spacing="20" VBox.vgrow="ALWAYS">
+                <VBox spacing="12" styleClass="card, records-card" minWidth="400" prefWidth="592" HBox.hgrow="ALWAYS">
+                    <Label text="Orders" styleClass="section-title" />
+                    <TableView fx:id="orderTable" VBox.vgrow="ALWAYS">
+                        <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY" /></columnResizePolicy>
+                        <placeholder><Label text="No orders to show" styleClass="hint" /></placeholder>
+                        <columns>
+                            <TableColumn fx:id="orderIdColumn" text="Order ID" minWidth="95" prefWidth="110" maxWidth="160" />
+                            <TableColumn fx:id="dateColumn" text="Date" minWidth="180" prefWidth="270" />
+                            <TableColumn fx:id="totalColumn" text="Total" minWidth="125" prefWidth="160" maxWidth="240" styleClass="number" />
+                        </columns>
+                    </TableView>
+                </VBox>
 
-        <VBox fx:id="orderDetailsPane" spacing="5" visible="false">
-            <Label text="Order Details" style="-fx-font-weight: bold;" />
-            <TableView fx:id="orderItemsTable" prefHeight="200">
-                <columns>
-                    <TableColumn fx:id="productColumn" text="Product" />
-                    <TableColumn fx:id="quantityColumn" text="Quantity" />
-                    <TableColumn fx:id="priceColumn" text="Price" />
-                </columns>
-            </TableView>
+                <VBox spacing="12" styleClass="card, records-card" minWidth="420" prefWidth="500" maxWidth="640" HBox.hgrow="ALWAYS">
+                    <StackPane VBox.vgrow="ALWAYS">
+                        <Label fx:id="detailsHint" text="Select an order to see its items" styleClass="hint" />
+                        <VBox fx:id="orderDetailsPane" spacing="12" visible="false">
+                            <Label fx:id="detailsTitle" text="Order Details" styleClass="section-title" />
+                            <TableView fx:id="orderItemsTable" prefHeight="200" VBox.vgrow="ALWAYS">
+                                <columnResizePolicy><TableView fx:constant="CONSTRAINED_RESIZE_POLICY" /></columnResizePolicy>
+                                <placeholder><Label text="No items in this order" styleClass="hint" /></placeholder>
+                                <columns>
+                                    <TableColumn fx:id="productColumn" text="Product" minWidth="170" prefWidth="250" />
+                                    <TableColumn fx:id="quantityColumn" text="Quantity" minWidth="90" prefWidth="90" maxWidth="110" styleClass="number" />
+                                    <TableColumn fx:id="priceColumn" text="Price" minWidth="112" prefWidth="115" maxWidth="150" styleClass="number" />
+                                </columns>
+                            </TableView>
+                        </VBox>
+                    </StackPane>
+                    <Button fx:id="deleteButton" text="Delete Order" onAction="#handleDeleteOrder"
+                            styleClass="danger-soft" maxWidth="Infinity">
+                        <graphic><Region styleClass="icon, icon-trash" style="-fx-background-color: -danger;" /></graphic>
+                    </Button>
+                </VBox>
+            </HBox>
         </VBox>
-
-        <HBox spacing="10" alignment="CENTER">
-            <Button fx:id="deleteButton" text="Delete Order" onAction="#handleDeleteOrder"
-                    style="-fx-background-color: #ff4444; -fx-text-fill: white;" />
-            <Button text="Show Total" onAction="#handleShowTotal"
-                    style="-fx-background-color: #4CAF50; -fx-text-fill: white;" />
-            <Button text="Product Stats" onAction="#handleViewProductStats"
-                    style="-fx-background-color: #2196F3; -fx-text-fill: white;" />
-            <Button fx:id="backButton" text="Back" onAction="#handleBack"
-                    style="-fx-background-color: #808080; -fx-text-fill: white;" />
-        </HBox>
-    </VBox>
-</AnchorPane>
+    </center>
+</BorderPane>

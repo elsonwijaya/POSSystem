@@ -1,26 +1,32 @@
 <?xml version="1.0" encoding="UTF-8"?>
-
+<?import javafx.geometry.*?>
 <?import javafx.scene.control.*?>
 <?import javafx.scene.layout.*?>
-<?import javafx.geometry.*?>
 
-<AnchorPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.RemoveProductController">
-    <VBox alignment="CENTER" spacing="10"
-          AnchorPane.leftAnchor="50"
-          AnchorPane.rightAnchor="50"
-          AnchorPane.topAnchor="50"
-          AnchorPane.bottomAnchor="50">
-
-        <!-- ComboBox for selecting the product to remove -->
-        <ComboBox fx:id="productComboBox" promptText="Select Product to Remove" prefWidth="300" prefHeight="40" minWidth="300" maxWidth="300" />
-
-        <!-- Button to confirm removal of the selected product -->
-        <Button text="Remove Product" onAction="#handleRemoveProduct" prefWidth="300" prefHeight="50" />
-
-        <!-- Status label to display feedback -->
-        <Label fx:id="statusLabel" />
-
-        <!-- Back button to return to the main screen -->
-        <Button text="Back" fx:id="backButton" onAction="#handleBack" prefWidth="300" prefHeight="50" />
-    </VBox>
-</AnchorPane>
+<BorderPane xmlns:fx="http://javafx.com/fxml" fx:controller="javafx.controller.RemoveProductController" styleClass="page">
+    <top>
+        <HBox styleClass="top-bar">
+            <Button fx:id="backButton" text="Back" onAction="#handleBack">
+                <graphic><Region styleClass="icon, icon-back" /></graphic>
+            </Button>
+            <VBox>
+                <Label text="Remove product" styleClass="page-title" />
+                <Label text="Take an item off the menu" styleClass="page-subtitle" />
+            </VBox>
+        </HBox>
+    </top>
+    <center>
+        <StackPane>
+            <padding><Insets top="20" right="24" bottom="20" left="24" /></padding>
+            <VBox styleClass="card" spacing="14" prefWidth="520" maxWidth="520" maxHeight="-Infinity">
+                <VBox spacing="6">
+                    <Label text="Product to remove" styleClass="field-label" />
+                    <ComboBox fx:id="productComboBox" promptText="Choose a product" accessibleText="Product to remove" maxWidth="Infinity" />
+                    <Label text="The product is removed as soon as you press the button." styleClass="hint" wrapText="true" />
+                </VBox>
+                <Button text="Remove product" onAction="#handleRemoveProduct" styleClass="danger, big" maxWidth="Infinity" />
+                <Label fx:id="statusLabel" styleClass="status" wrapText="true" minHeight="-Infinity" />
+            </VBox>
+        </StackPane>
+    </center>
+</BorderPane>

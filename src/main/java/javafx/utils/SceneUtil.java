@@ -11,8 +11,8 @@ import java.io.IOException;
 public class SceneUtil {
 
     // Constants for window dimensions (optional)
-    public static final int DEFAULT_WINDOW_WIDTH = 800;
-    public static final int DEFAULT_WINDOW_HEIGHT = 600;
+    public static final int DEFAULT_WINDOW_WIDTH = 1160;
+    public static final int DEFAULT_WINDOW_HEIGHT = 680;
     // Utility method to change the scene
     public static void switchScene(String fxmlFileName) {
         try {

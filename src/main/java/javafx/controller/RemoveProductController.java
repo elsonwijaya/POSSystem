@@ -6,11 +6,13 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.stage.Stage;
 import javafx.scene.Scene;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.model.Product;
+import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
 import java.util.List;
@@ -31,7 +33,26 @@ public class RemoveProductController {
 
     @FXML
     public void initialize() {
+        productComboBox.setCellFactory(lv -> createProductCell(null));
+        productComboBox.setButtonCell(createProductCell(productComboBox.getPromptText()));
         loadProducts(); // Load products into ComboBox on initialization
+    }
+
+    private static ListCell<Product> createProductCell(String emptyText) {
+        return new ListCell<>() {
+            @Override
+            protected void updateItem(Product product, boolean empty) {
+                super.updateItem(product, empty);
+                if (empty || product == null) {
+                    setText(emptyText);
+                } else {
+                    setText(String.format("%s - %s (%s)",
+                            product.getType().getDisplayName(),
+                            product.getVariant(),
+                            Rupiah.format(product.getPrice())));
+                }
+            }
+        };
     }
 
     private void loadProducts() {

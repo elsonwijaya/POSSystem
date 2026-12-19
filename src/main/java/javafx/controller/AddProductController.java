@@ -13,6 +13,7 @@ import javafx.stage.Stage;
 import javafx.util.StringConverter;
 import javafx.model.Product;
 import javafx.model.ProductType;
+import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
 
@@ -26,6 +27,8 @@ public class AddProductController {
     private TextField variantField;
     @FXML
     private TextField priceField;
+    @FXML
+    private Label priceHint;
     @FXML
     private Label statusLabel;
     @FXML
@@ -46,6 +49,18 @@ public class AddProductController {
                 return null; // Not needed for ComboBox
             }
         });
+
+        priceField.textProperty().addListener((obs, oldText, newText) -> priceHint.setText(describePrice(newText)));
+    }
+
+    /** Shows how the typed price will be read. Informational only; saving does its own checks. */
+    private static String describePrice(String text) {
+        try {
+            double price = Double.parseDouble(text.trim());
+            return Double.isFinite(price) ? "Will be saved as " + Rupiah.format(price) : "";
+        } catch (NumberFormatException e) {
+            return "";
+        }
     }
 
     @FXML

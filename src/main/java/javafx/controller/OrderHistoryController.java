@@ -10,6 +10,8 @@ import javafx.scene.Parent;
 import database.Database;
 import javafx.collections.FXCollections;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.model.ProductType;
+import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -31,6 +33,8 @@ public class OrderHistoryController {
     @FXML private TableColumn<Map<String, Object>, String> totalColumn;
 
     @FXML private VBox orderDetailsPane;
+    @FXML private Label detailsHint;
+    @FXML private Label detailsTitle;
     @FXML private TableView<Map<String, Object>> orderItemsTable;
     @FXML private TableColumn<Map<String, Object>, String> productColumn;
     @FXML private TableColumn<Map<String, Object>, String> quantityColumn;
@@ -52,12 +56,17 @@ public class OrderHistoryController {
     @FXML
     public void initialize() {
         setupColumns();
+        detailsHint.visibleProperty().bind(orderDetailsPane.visibleProperty().not());
+        totalLabel.visibleProperty().bind(totalLabel.textProperty().isNotEmpty());
+        totalLabel.managedProperty().bind(totalLabel.visibleProperty());
         loadOrderHistory();
 
         orderTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldSelection, newSelection) -> {
                     if (newSelection != null) {
                         showOrderDetails(newSelection);
+                    } else {
+                        orderDetailsPane.setVisible(false);
                     }
                 });
     }
@@ -72,18 +81,30 @@ public class OrderHistoryController {
         });
 
         totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(String.format("Rp %,d",
-                        (long)((Double)data.getValue().get("total")).doubleValue())));
+                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("total"))));
 
         productColumn.setCellValueFactory(data ->
-                new SimpleStringProperty((String)data.getValue().get("productName")));
+                new SimpleStringProperty(productDisplayName((String) data.getValue().get("productName"))));
 
         quantityColumn.setCellValueFactory(data ->
                 new SimpleStringProperty(data.getValue().get("quantity").toString()));
 
         priceColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(String.format("Rp %,d",
-                        (long)((Double)data.getValue().get("pricePerUnit")).doubleValue())));
+                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("pricePerUnit"))));
+    }
+
+    /** "CUBE_CAKE - Matcha" becomes "Cube Cake - Matcha". */
+    private static String productDisplayName(String rawName) {
+        int separator = rawName.indexOf(" - ");
+        if (separator < 0) return rawName;
+        return typeDisplayName(rawName.substring(0, separator)) + rawName.substring(separator);
+    }
+
+    private static String typeDisplayName(String rawType) {
+        for (ProductType type : ProductType.values()) {
+            if (type.name().equals(rawType)) return type.getDisplayName();
+        }
+        return rawType;
     }
 
     @FXML
@@ -124,6 +145,7 @@ public class OrderHistoryController {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) order.get("items");
         orderItemsTable.setItems(FXCollections.observableArrayList(items));
+        detailsTitle.setText("Order #" + order.get("orderId"));
         orderDetailsPane.setVisible(true);
     }
 
@@ -175,7 +197,7 @@ public class OrderHistoryController {
             total += (double) order.get("total");
         }
 
-        totalLabel.setText(String.format("Total Sales: Rp %,d", (long)total));
+        totalLabel.setText("Total Sales: " + Rupiah.format(total));
     }
 
     @FXML
@@ -206,11 +228,11 @@ public class OrderHistoryController {
         TableColumn<Map<String, Object>, String> quantityColumn = (TableColumn<Map<String, Object>, String>) table.getColumns().get(2);
         TableColumn<Map<String, Object>, String> totalColumn = (TableColumn<Map<String, Object>, String>) table.getColumns().get(3);
 
-        typeColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("type").toString()));
+        typeColumn.setCellValueFactory(data -> new SimpleStringProperty(typeDisplayName(data.getValue().get("type").toString())));
         variantColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("variant").toString()));
         quantityColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("quantity").toString()));
         totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(String.format("Rp %,d", (long)((Double)data.getValue().get("total")).doubleValue())));
+                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("total"))));
     }
 
     private void showAlert(String title, String message) {
@@ -220,4 +242,4 @@ public class OrderHistoryController {
         alert.setContentText(message);
         alert.showAndWait();
     }
-}
+}

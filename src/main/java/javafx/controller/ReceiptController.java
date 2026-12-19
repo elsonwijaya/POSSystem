@@ -7,17 +7,34 @@ import javafx.model.Receipt;
 import javafx.scene.Parent;
 import javafx.scene.control.*;
 import javafx.scene.Scene;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.model.Order;
+import javafx.model.Product;
+import javafx.utils.Rupiah;
 import javafx.utils.ThermalPrinter;
 
 import java.io.File;
+import java.util.Comparator;
+import java.util.Map;
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_HEIGHT;
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_WIDTH;
 
 public class ReceiptController {
-    @FXML
-    private Label receiptLabel;
+    @FXML private Label shopLabel;
+    @FXML private Label sloganLabel;
+    @FXML private Label subtotalLabel;
+    @FXML private Label discountNameLabel;
+    @FXML private Label discountLabel;
+    @FXML private Label totalLabel;
+    @FXML private Label paymentNameLabel;
+    @FXML private Label paymentLabel;
+    @FXML private Label changeLabel;
+    @FXML private VBox itemsBox;
+    @FXML private HBox discountRow;
     @FXML
     private Button backButton;
 
@@ -43,35 +60,47 @@ public class ReceiptController {
     private void generateAndUpdateReceipt() {
         if (order == null) return;
 
-        StringBuilder receiptText = new StringBuilder("Receipt:\n\nItems:\n");
-        order.getItems().forEach((product, quantity) -> {
-            receiptText.append(String.format("%s - %s\n",
-                    product.getType().getDisplayName(),
-                    product.getVariant()));
-            receiptText.append(String.format("Rp %,d\n",
-                    (long)(product.getPrice() * quantity)));
-        });
+        Receipt receipt = new Receipt(order, cashGiven, change, isEPayment);
+        shopLabel.setText(receipt.getBusinessName());
+        sloganLabel.setText(receipt.getSlogan());
 
-        receiptText.append("\nSubtotal: Rp ").append(String.format("%,d", (long)order.getSubtotal())).append("\n");
+        itemsBox.getChildren().clear();
+        order.getItems().entrySet().stream()
+                .sorted(Comparator
+                        .comparing((Map.Entry<Product, Integer> entry) -> entry.getKey().getType())
+                        .thenComparing(entry -> entry.getKey().getVariant(), String.CASE_INSENSITIVE_ORDER))
+                .forEach(entry -> itemsBox.getChildren().add(createItemRow(entry.getKey(), entry.getValue())));
 
-        // Add discount information if applicable
-        if (order.getDiscount() > 0) {
-            receiptText.append(order.getDiscountDescription()).append("\n");
-            receiptText.append("Discount: -Rp ").append(String.format("%,d", (long)order.getDiscount())).append("\n");
-        }
+        subtotalLabel.setText(Rupiah.format(order.getSubtotal()));
 
-        receiptText.append("Total: Rp ").append(String.format("%,d", (long)order.getTotal())).append("\n");
+        boolean hasDiscount = order.getDiscount() > 0;
+        discountRow.setVisible(hasDiscount);
+        discountRow.setManaged(hasDiscount);
+        discountNameLabel.setText(order.getDiscountDescription());
+        discountLabel.setText("-" + Rupiah.format(order.getDiscount()));
 
-        // Use E-payment or Cash based on payment method
-        if (isEPayment) {
-            receiptText.append("E-payment: Rp ").append(String.format("%,d", (long)cashGiven)).append("\n");
-        } else {
-            receiptText.append("Cash: Rp ").append(String.format("%,d", (long)cashGiven)).append("\n");
-        }
+        totalLabel.setText(Rupiah.format(order.getTotal()));
+        paymentNameLabel.setText(isEPayment ? "E-payment" : "Cash");
+        paymentLabel.setText(Rupiah.format(cashGiven));
+        changeLabel.setText(Rupiah.format(change));
+    }
 
-        receiptText.append("Change: Rp ").append(String.format("%,d", (long)change)).append("\n");
+    private HBox createItemRow(Product product, int quantity) {
+        Label name = new Label(product.getType().getDisplayName() + " - " + product.getVariant());
+        name.getStyleClass().add("receipt-item");
+        name.setWrapText(true);
 
-        receiptLabel.setText(receiptText.toString());
+        Label detail = new Label(quantity + " x " + Rupiah.format(product.getPrice()));
+        detail.getStyleClass().add("receipt-detail");
+
+        VBox description = new VBox(2, name, detail);
+        HBox.setHgrow(description, Priority.ALWAYS);
+
+        Label lineTotal = new Label(Rupiah.format(product.getPrice() * quantity));
+        lineTotal.getStyleClass().add("receipt-amount");
+        lineTotal.setMinWidth(Region.USE_PREF_SIZE);
+
+        return new HBox(12, description, lineTotal);
     }
 
     @FXML
