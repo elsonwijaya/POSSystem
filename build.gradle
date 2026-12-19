@@ -6,7 +6,7 @@ plugins {
 }
 
 group = 'org.example'
-version = '1.0-SNAPSHOT'
+version = appVersion  // from gradle.properties
 
 repositories {
     mavenCentral()
@@ -50,25 +50,20 @@ dependencies {
     implementation 'com.github.anastaciocintra:escpos-coffee:4.1.0'  // Add this for thermal printer support
 }
 
-task copyResources(type: Copy) {
-    from 'src/main/resources'
-    into "${buildDir}/resources/main"
-    include '**/*.fxml'
-    include '**/*.css'
-    include '**/db/**'
-    include '**/app_database.db'
-    duplicatesStrategy = DuplicatesStrategy.INCLUDE
-}
+// Installer identity. Keep winUpgradeUuid constant forever: Windows uses it to recognise a new
+// installer as an upgrade of the installed app instead of a second copy. This value is the one
+// jpackage derived for the earlier "Your Company Name" builds, so those installs upgrade cleanly too
+def appVendor = 'Elson Wijaya'
+def appDescription = 'POS System'
+def winUpgradeUuid = 'ecc75bf9-8ee9-342b-a967-f9b02b6cecbf'
 
 jlink {
     options = ['--strip-debug', '--compress', '2', '--no-header-files', '--no-man-pages']
     launcher {
         name = 'POSSystem'
-        noConsole = false
         jvmArgs = [
-                '--add-opens', 'java.base/java.nio.file=org.example.posystem',
-                '--add-opens', 'java.base/java.sql=org.example.posystem',
                 '-Dfile.encoding=UTF-8',
+                '--add-opens', 'java.base/java.nio.file=org.example.posystem',
                 '--add-opens', 'java.base/java.lang=ALL-UNNAMED',
                 '--add-opens', 'java.base/java.io=ALL-UNNAMED',
                 '--add-opens', 'java.base/java.util=ALL-UNNAMED',
@@ -78,56 +73,36 @@ jlink {
 
     forceMerge('sqlite')
     forceMerge('escpos-coffee')
-    addOptions('--verbose')
 
     jpackage {
-        appVersion = '1.0.0'
-        outputDir = "installers"
-        imageName = "POSSystem"
-        skipInstaller = false
+        appVersion = project.appVersion
+        outputDir = 'installers'  // build/installers, never committed
+        imageName = 'POSSystem'
         installerName = 'POSSystem'
+        skipInstaller = false
 
-        // Detect the operating system and apply appropriate options
         def os = System.getProperty('os.name').toLowerCase()
         if (os.contains('windows')) {
             installerType = 'exe'
             installerOptions = [
-                    '--vendor', 'Your Company Name',
-                    '--win-menu',
+                    '--vendor', appVendor,
+                    '--description', appDescription,
+                    '--win-upgrade-uuid', winUpgradeUuid,
+                    '--win-per-user-install',  // installs to %LOCALAPPDATA%, no admin rights needed
                     '--win-dir-chooser',
-                    '--win-shortcut',
-                    '--win-per-user-install',
+                    '--win-menu',
                     '--win-menu-group', 'POSSystem',
-                    '--description', 'POS System Application',
-                    '--verbose'
+                    '--win-shortcut'
             ]
         } else if (os.contains('linux')) {
-            installerType = 'deb'  // or 'rpm' depending on your Linux distribution
-            installerOptions = [
-                    '--vendor', 'Your Company Name',
-                    '--linux-menu-group', 'POSSystem',
-                    '--linux-shortcut',
-                    '--description', 'POS System Application',
-                    '--verbose'
-            ]
+            installerType = 'deb'
+            installerOptions = ['--vendor', appVendor, '--description', appDescription,
+                                '--linux-menu-group', 'POSSystem', '--linux-shortcut']
         } else if (os.contains('mac')) {
             installerType = 'pkg'
-            installerOptions = [
-                    '--vendor', 'Your Company Name',
-                    '--mac-package-identifier', 'com.yourcompany.possystem',
-                    '--mac-package-name', 'POSSystem',
-                    '--description', 'POS System Application',
-                    '--verbose'
-            ]
+            installerOptions = ['--vendor', appVendor, '--description', appDescription]
         }
-
-        // Ensure all resources are included
-        resourceDir = file("src/main/resources")
     }
-}
-
-tasks.named('processResources').configure {
-    dependsOn copyResources
 }
 
 test {

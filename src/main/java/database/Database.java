@@ -625,29 +625,41 @@ public class Database {
         return fileName;
     }
 
+    // Receipts live next to the database in %APPDATA%\POSSystem, never in the install folder:
+    // an installer upgrade replaces the install folder and would delete them
     public static String getAppDirectory() {
-        String appPath;
-
-        // Check if we're in development environment
         boolean isDevelopment = System.getProperty("java.class.path").contains("gradle");
-
+        File receiptDir;
         if (isDevelopment) {
-            // Development environment - use build directory
-            appPath = System.getProperty("user.dir") + File.separator + "build";
-            System.out.println("Running in development mode");
+            receiptDir = new File(System.getProperty("user.dir") + File.separator + "build", "Receipt History");
         } else {
-            // Production environment - use installation directory
-            appPath = System.getProperty("user.dir");
-            System.out.println("Running in production mode");
+            String appData = System.getenv("APPDATA");
+            String base = appData != null ? appData : System.getProperty("user.home");
+            receiptDir = new File(base + File.separator + "POSSystem", "Receipt History");
         }
-
-        // Create Receipt History folder
-        File receiptDir = new File(appPath, "Receipt History");
         if (!receiptDir.exists()) {
             receiptDir.mkdirs();
+            if (!isDevelopment) {
+                copyLegacyReceipts(receiptDir);
+            }
         }
-
-        System.out.println("Receipt directory: " + receiptDir.getAbsolutePath());  // For debugging
         return receiptDir.getAbsolutePath();
+    }
+
+    // Older builds saved receipts under the working directory (the install folder).
+    // Copy them across once, when the new folder is first created. Copy, not move: nothing is deleted
+    private static void copyLegacyReceipts(File receiptDir) {
+        File legacy = new File(System.getProperty("user.dir"), "Receipt History");
+        File[] files = legacy.listFiles(File::isFile);
+        if (files == null || legacy.getAbsoluteFile().equals(receiptDir.getAbsoluteFile())) {
+            return;
+        }
+        for (File f : files) {
+            try {
+                Files.copy(f.toPath(), receiptDir.toPath().resolve(f.getName()), StandardCopyOption.COPY_ATTRIBUTES);
+            } catch (IOException e) {
+                System.err.println("Could not copy old receipt " + f + ": " + e.getMessage());
+            }
+        }
     }
 }
