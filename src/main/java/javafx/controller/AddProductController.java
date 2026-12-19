@@ -55,11 +55,13 @@ public class AddProductController {
 
     /** Shows how the typed price will be read. Informational only; saving does its own checks. */
     private static String describePrice(String text) {
-        try {
-            double price = Double.parseDouble(text.trim());
-            return Double.isFinite(price) ? "Will be saved as " + Rupiah.format(price) : "";
-        } catch (NumberFormatException e) {
+        if (text == null || text.isBlank()) {
             return "";
+        }
+        try {
+            return "Will be saved as " + Rupiah.format(Rupiah.parsePositive(text));
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
         }
     }
 
@@ -83,15 +85,20 @@ public class AddProductController {
             return;
         }
 
+        long price;
         try {
-            double price = Double.parseDouble(priceText);
+            price = Rupiah.parsePositive(priceText);
+        } catch (IllegalArgumentException e) {
+            statusLabel.setText("Price: " + e.getMessage());
+            return;
+        }
+
+        try {
             Product product = new Product(selectedType, variant, price);
             Database.addProduct(product);
 
             statusLabel.setText("Product added successfully!");
             clearFields();
-        } catch (NumberFormatException e) {
-            statusLabel.setText("Price must be a number.");
         } catch (SQLException e) {
             statusLabel.setText("Error adding product: " + e.getMessage());
         }
