@@ -8,6 +8,8 @@ import javafx.scene.Scene;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import database.Database;
+import database.ManagerPin;
+import javafx.geometry.Insets;
 import javafx.collections.FXCollections;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.model.PaymentMethod;
@@ -46,7 +48,7 @@ public class OrderHistoryController {
     @FXML private TableColumn<Map<String, Object>, String> priceColumn;
 
     @FXML private Button backButton;
-    @FXML private Button deleteButton;
+    @FXML private Button voidButton;
     @FXML private Button reprintButton;
     @FXML private Label paymentDetails;
 
@@ -70,7 +72,9 @@ public class OrderHistoryController {
 
         orderTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldSelection, newSelection) -> {
-                    reprintButton.setDisable(newSelection == null);
+                    boolean voided = newSelection != null && (Boolean) newSelection.get("voided");
+                    reprintButton.setDisable(newSelection == null || voided);
+                    voidButton.setDisable(newSelection == null || voided);
                     if (newSelection != null) {
                         showOrderDetails(newSelection);
                     } else {
@@ -88,8 +92,22 @@ public class OrderHistoryController {
             return new SimpleStringProperty(DATE_FORMATTER.format(when.atZone(ZoneId.systemDefault())));
         });
 
-        totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(Rupiah.format((Long) data.getValue().get("total"))));
+        totalColumn.setCellValueFactory(data -> {
+            String total = Rupiah.format((Long) data.getValue().get("total"));
+            return new SimpleStringProperty((Boolean) data.getValue().get("voided") ? "VOID  " + total : total);
+        });
+
+        // Voided orders stay listed, greyed out
+        orderTable.setRowFactory(table -> new TableRow<>() {
+            @Override
+            protected void updateItem(Map<String, Object> order, boolean empty) {
+                super.updateItem(order, empty);
+                getStyleClass().remove("voided");
+                if (!empty && order != null && (Boolean) order.get("voided")) {
+                    getStyleClass().add("voided");
+                }
+            }
+        });
 
         productColumn.setCellValueFactory(data ->
                 new SimpleStringProperty(productDisplayName((String) data.getValue().get("productName"))));
@@ -151,7 +169,7 @@ public class OrderHistoryController {
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> items = (List<Map<String, Object>>) order.get("items");
         orderItemsTable.setItems(FXCollections.observableArrayList(items));
-        detailsTitle.setText("Order #" + order.get("orderId"));
+        detailsTitle.setText("Order #" + order.get("orderId") + ((Boolean) order.get("voided") ? " (voided)" : ""));
         paymentDetails.setText(describePayment(order));
         orderDetailsPane.setVisible(true);
     }
@@ -159,6 +177,11 @@ public class OrderHistoryController {
     /** Subtotal, discount and payment of an order, as one line under its items. */
     static String describePayment(Map<String, Object> order) {
         StringBuilder text = new StringBuilder();
+        if ((Boolean) order.get("voided")) {
+            Instant when = (Instant) order.get("voidedAt");
+            text.append("VOIDED ").append(DATE_FORMATTER.format(when.atZone(ZoneId.systemDefault())))
+                    .append(": ").append(order.get("voidReason")).append(". Not counted in sales. ");
+        }
         long discount = (Long) order.get("discount");
         if (discount > 0) {
             int percent = (Integer) order.get("discountPercent");
@@ -218,29 +241,58 @@ public class OrderHistoryController {
     }
 
     @FXML
-    private void handleDeleteOrder() {
+    private void handleVoidOrder() {
         Map<String, Object> selectedOrder = orderTable.getSelectionModel().getSelectedItem();
         if (selectedOrder == null) {
-            showAlert("Error", "Please select an order to delete");
+            showAlert("Error", "Please select an order to void");
+            return;
+        }
+        long orderId = (Long) selectedOrder.get("orderId");
+        try {
+            if (!ManagerPin.isSet()) {
+                showAlert("Manager PIN needed",
+                        "Set a manager PIN in Settings on the home screen before voiding orders.");
+                return;
+            }
+        } catch (SQLException e) {
+            showAlert("Error", "Could not read settings: " + e.getMessage());
             return;
         }
 
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
-        confirmation.setTitle("Delete Order");
-        confirmation.setHeaderText("Delete Order #" + selectedOrder.get("orderId"));
-        confirmation.setContentText("Are you sure you want to delete this order? This action cannot be undone.");
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Void Order");
+        dialog.setHeaderText("Void order #" + orderId + " (" + Rupiah.format((Long) selectedOrder.get("total")) + ")");
+        TextField reason = new TextField();
+        reason.setPromptText("Reason, e.g. wrong item rung up");
+        PasswordField pin = new PasswordField();
+        pin.setPromptText("Manager PIN");
+        Label explain = new Label("The order stays in history, marked as void, and no longer counts in sales or stats.");
+        explain.setWrapText(true);
+        VBox content = new VBox(10, explain, reason, pin);
+        content.setPadding(new Insets(8, 24, 16, 24));
+        content.setPrefWidth(420);
+        dialog.getDialogPane().setContent(content);
+        ButtonType voidType = new ButtonType("Void order", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(voidType, ButtonType.CANCEL);
+        dialog.getDialogPane().lookupButton(voidType).disableProperty()
+                .bind(reason.textProperty().isEmpty().or(pin.textProperty().isEmpty()));
 
-        confirmation.showAndWait().ifPresent(response -> {
-            if (response == ButtonType.OK) {
-                try {
-                    Database.deleteOrder((Long) selectedOrder.get("orderId"));
-                    loadOrderHistory();
-                    orderDetailsPane.setVisible(false);
-                } catch (SQLException e) {
-                    showAlert("Error", "Failed to delete order: " + e.getMessage());
-                }
+        if (dialog.showAndWait().orElse(ButtonType.CANCEL) != voidType) {
+            return;
+        }
+        try {
+            if (!ManagerPin.verify(pin.getText())) {
+                showAlert("Wrong PIN", "The manager PIN is wrong. The order was not voided.");
+                return;
             }
-        });
+            if (!Database.voidOrder(orderId, reason.getText(), Instant.now())) {
+                showAlert("Error", "Order #" + orderId + " was already voided or no longer exists.");
+            }
+            loadOrderHistory();
+            orderDetailsPane.setVisible(false);
+        } catch (SQLException e) {
+            showAlert("Error", "Failed to void order: " + e.getMessage());
+        }
     }
 
     @FXML
@@ -248,7 +300,9 @@ public class OrderHistoryController {
         // Calculate total from visible orders in the table
         long total = 0;
         for (Map<String, Object> order : orderTable.getItems()) {
-            total += (Long) order.get("total");
+            if (!(Boolean) order.get("voided")) {
+                total += (Long) order.get("total");
+            }
         }
 
         totalLabel.setText("Total Sales: " + Rupiah.format(total));

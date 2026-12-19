@@ -116,7 +116,7 @@ public class Database {
     }
 
     /** Current schema version, stored in PRAGMA user_version. 0 is every database made before migrations existed. */
-    public static final int SCHEMA_VERSION = 4;
+    public static final int SCHEMA_VERSION = 5;
 
     public static void setup() throws SQLException {
         try (Connection conn = getConnection()) {
@@ -258,6 +258,9 @@ public class Database {
             }
             if (version < 4) {
                 migrateV3ToV4(st);
+            }
+            if (version < 5) {
+                migrateV4ToV5(st);
             }
 
             try (ResultSet rs = st.executeQuery("PRAGMA foreign_key_check")) {
@@ -461,6 +464,41 @@ public class Database {
             """);
     }
 
+    /**
+     * Version 5: orders are voided, never deleted, and a settings table holds the manager PIN (and later
+     * other preferences). A voided order keeps all its lines but no longer counts in any total.
+     */
+    private static void migrateV4ToV5(Statement st) throws SQLException {
+        st.execute("ALTER TABLE orders ADD COLUMN voided_at TEXT");   // UTC, like order_date; NULL = not voided
+        st.execute("ALTER TABLE orders ADD COLUMN void_reason TEXT");
+        st.execute("""
+            CREATE TABLE IF NOT EXISTS settings (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """);
+    }
+
+    public static Optional<String> getSetting(String key) throws SQLException {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement("SELECT value FROM settings WHERE key = ?")) {
+            ps.setString(1, key);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(rs.getString(1)) : Optional.empty();
+            }
+        }
+    }
+
+    public static void putSetting(String key, String value) throws SQLException {
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")) {
+            ps.setString(1, key);
+            ps.setString(2, value);
+            ps.executeUpdate();
+        }
+    }
+
     public static void addProduct(Product product) throws SQLException {
         String sql = "INSERT INTO products (type, variant, price, active) VALUES (?, ?, ?, 1)";
 
@@ -627,27 +665,28 @@ public class Database {
         }
     }
 
-    public static void deleteOrder(long orderId) throws SQLException {
-        try (Connection conn = getConnection()) {
-            conn.setAutoCommit(false);
-            try (PreparedStatement items = conn.prepareStatement("DELETE FROM order_items WHERE order_id = ?");
-                 PreparedStatement order = conn.prepareStatement("DELETE FROM orders WHERE id = ?")) {
-                items.setLong(1, orderId);
-                items.executeUpdate();
-                order.setLong(1, orderId);
-                order.executeUpdate();
-                conn.commit();
-            } catch (SQLException | RuntimeException e) {
-                conn.rollback();
-                throw e;
-            } finally {
-                conn.setAutoCommit(true);
-            }
+    /**
+     * Voids an order: it stays in history, marked, with the reason and time, but no longer counts in sales
+     * or stats. Check the manager PIN before calling this.
+     *
+     * @return false if the order doesn't exist or was already voided
+     */
+    public static boolean voidOrder(long orderId, String reason, Instant when) throws SQLException {
+        if (reason == null || reason.isBlank()) {
+            throw new SQLException("A reason is needed to void an order.");
+        }
+        try (Connection conn = getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "UPDATE orders SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL")) {
+            ps.setString(1, UTC_TIMESTAMP.format(when));
+            ps.setString(2, reason.strip());
+            ps.setLong(3, orderId);
+            return ps.executeUpdate() == 1;
         }
     }
 
     public static long getTotalSales() throws SQLException {
-        String sql = "SELECT SUM(total) as total_sales FROM orders";
+        String sql = "SELECT SUM(total) as total_sales FROM orders WHERE voided_at IS NULL";
 
         try (Connection conn = getConnection();
              Statement stmt = conn.createStatement();
@@ -666,7 +705,7 @@ public class Database {
 
         String sql = """
     SELECT o.id, o.total, o.order_date, o.subtotal, o.discount, o.discount_percent,
-           o.payment_method, o.cash_received, o.change_given,
+           o.payment_method, o.cash_received, o.change_given, o.voided_at, o.void_reason,
            oi.quantity, oi.price_per_unit,
            oi.product_type, oi.product_variant
     FROM orders o
@@ -696,6 +735,10 @@ public class Database {
                     currentOrder.put("paymentMethod", paymentMethod(rs.getString("payment_method")));
                     currentOrder.put("cashReceived", nullableLong(rs, "cash_received"));
                     currentOrder.put("change", nullableLong(rs, "change_given"));
+                    String voidedAt = rs.getString("voided_at");
+                    currentOrder.put("voided", voidedAt != null);
+                    currentOrder.put("voidedAt", voidedAt == null ? null : Instant.parse(voidedAt));
+                    currentOrder.put("voidReason", rs.getString("void_reason"));
                     currentOrder.put("items", currentItems);
                     orderHistory.add(currentOrder);
                     currentOrderId = orderId;
@@ -739,7 +782,7 @@ public class Database {
                    CASE WHEN o.subtotal > 0 THEN oi.quantity * oi.price_per_unit * 1.0 * o.total / o.subtotal
                         ELSE oi.quantity * oi.price_per_unit END AS sales
             FROM order_items oi
-            JOIN orders o ON o.id = oi.order_id
+            JOIN orders o ON o.id = oi.order_id AND o.voided_at IS NULL  -- voided sales don't count
             LEFT JOIN products p ON p.id = oi.product_id
             UNION ALL
             SELECT 'p:' || id, type, variant, 0, 0 FROM products WHERE active = 1
@@ -781,12 +824,12 @@ public class Database {
         return rs.wasNull() ? null : value;
     }
 
-    /** The receipt of a saved order, for reprinting. Empty if there is no such order. */
+    /** The receipt of a saved order, for reprinting. Empty if there is no such order or it was voided. */
     public static Optional<Receipt> getReceipt(long orderId) throws SQLException {
         String orderSql = """
             SELECT id, order_date, subtotal, discount, discount_percent, total,
                    payment_method, cash_received, change_given
-            FROM orders WHERE id = ?
+            FROM orders WHERE id = ? AND voided_at IS NULL
             """;
         String linesSql = """
             SELECT product_type, product_variant, quantity, price_per_unit
