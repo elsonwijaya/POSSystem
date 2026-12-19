@@ -125,7 +125,6 @@ public class AddProductController {
             stage.setTitle("POS");
             stage.show();
         } catch (Exception e) {
-            e.printStackTrace();
             statusLabel.setText("Error loading POS screen: " + e.getMessage());
         }
     }

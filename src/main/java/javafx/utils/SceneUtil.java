@@ -30,7 +30,7 @@ public class SceneUtil {
             stage.setScene(scene);
             stage.show();
         } catch (IOException e) {
-            e.printStackTrace();  // Handle the exception or log it
+            AppLog.showError("Error", "Could not open the screen: " + e.getMessage(), e);
         }
     }
 }

@@ -8,6 +8,7 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.stage.Stage;
+import javafx.utils.AppLog;
 import javafx.utils.Theme;
 
 import java.io.File;
@@ -36,8 +37,7 @@ public class MainApp extends Application {
                 Database.initialize();
                 System.out.println("Database initialization successful");
             } catch (Exception e) {
-                System.err.println("Database initialization failed: " + e.getMessage());
-                e.printStackTrace();
+                AppLog.logger(MainApp.class).log(java.util.logging.Level.SEVERE, "Database initialization failed", e);
                 showError("Database Error", "Failed to initialize database: " + e.getMessage());
                 return;
             }
@@ -57,8 +57,7 @@ public class MainApp extends Application {
                 root = FXMLLoader.load(resource);
                 System.out.println("FXML loaded successfully");
             } catch (Exception e) {
-                System.err.println("FXML loading failed: " + e.getMessage());
-                e.printStackTrace();
+                AppLog.logger(MainApp.class).log(java.util.logging.Level.SEVERE, "FXML loading failed", e);
                 showError("Loading Error", "Failed to load application interface: " + e.getMessage());
                 return;
             }
@@ -79,14 +78,12 @@ public class MainApp extends Application {
                 primaryStage.setScene(scene);
                 primaryStage.show();
             } catch (Exception e) {
-                System.err.println("CSS loading failed: " + e.getMessage());
-                e.printStackTrace();
+                AppLog.logger(MainApp.class).log(java.util.logging.Level.SEVERE, "CSS loading failed", e);
                 showError("Style Error", "Failed to load application styles: " + e.getMessage());
             }
 
         } catch (Exception e) {
-            System.err.println("Application start failed: " + e.getMessage());
-            e.printStackTrace();
+            AppLog.logger(MainApp.class).log(java.util.logging.Level.SEVERE, "Application start failed", e);
             showError("Startup Error", "Failed to start application: " + e.getMessage());
         }
     }
@@ -123,6 +120,7 @@ public class MainApp extends Application {
     }
 
     public static void main(String[] args) {
+        AppLog.init();
         System.out.println("Starting application with args: " + String.join(", ", args));
         launch(args);
     }

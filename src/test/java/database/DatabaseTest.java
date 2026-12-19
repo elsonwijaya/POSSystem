@@ -60,7 +60,7 @@ class DatabaseTest {
         }
     }
 
-    private Product product(String variant) {
+    private Product product(String variant) throws SQLException {
         return Database.getAllProducts().stream()
                 .filter(p -> p.getVariant().equals(variant))
                 .findFirst().orElseThrow();
@@ -523,5 +523,23 @@ class DatabaseTest {
         assertEquals(190_000L, totals.get("Matcha"));
         assertEquals(95_000L, totals.get("Lemon"));
         assertEquals(Database.getTotalSales(), totals.values().stream().mapToLong(Long::longValue).sum());
+    }
+
+    // ---- errors are reported, not hidden ----
+
+    @Test
+    void unreadableProductsAreAnErrorNotAnEmptyList() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        exec("DROP TABLE products");
+        assertThrows(SQLException.class, Database::getAllProducts);
+    }
+
+    @Test
+    void productWithUnknownTypeIsSkippedNotFatal() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        exec("INSERT INTO products (type, variant, price, active) VALUES ('CROISSANT', 'Plain', 9000, 1)");
+        assertEquals(List.of("Matcha"), Database.getAllProducts().stream().map(Product::getVariant).toList());
     }
 }

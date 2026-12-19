@@ -3,6 +3,7 @@ module org.example.posystem {
     requires javafx.controls;
     requires javafx.fxml;
     requires java.sql;
+    requires java.logging;
     requires java.naming;
     requires org.xerial.sqlitejdbc;
     requires java.desktop;
