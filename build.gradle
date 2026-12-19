@@ -44,7 +44,8 @@ dependencies {
     implementation "org.openjfx:javafx-graphics:${javafx.version}"  // Added graphics explicitly
     // Visual theme. Not transitive, so it can't pull in a different JavaFX version
     implementation('io.github.mkpaz:atlantafx-base:2.0.1') { transitive = false }
-    implementation 'org.xerial:sqlite-jdbc:3.36.0.3'
+    implementation 'org.xerial:sqlite-jdbc:3.55.0.0'
+    implementation 'org.apache.pdfbox:pdfbox:3.0.8'  // Writes the PDF copy of each receipt
     testImplementation platform("org.junit:junit-bom:${junitVersion}")
     testImplementation 'org.junit.jupiter:junit-jupiter'
     implementation 'com.github.anastaciocintra:escpos-coffee:4.1.0'  // Add this for thermal printer support
@@ -73,6 +74,11 @@ jlink {
 
     forceMerge('sqlite')
     forceMerge('escpos-coffee')
+    forceMerge('pdfbox', 'fontbox', 'commons-logging')  // PDFBox and its logging must sit in one module
+    mergedModule {
+        additive = true
+        requires 'jdk.unsupported'  // lets PDFBox release its file buffers instead of logging an error
+    }
 
     jpackage {
         appVersion = project.appVersion

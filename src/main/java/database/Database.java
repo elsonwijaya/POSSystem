@@ -720,7 +720,7 @@ public class Database {
            oi.product_type, oi.product_variant
     FROM orders o
     LEFT JOIN order_items oi ON o.id = oi.order_id
-    ORDER BY o.order_date DESC, o.id DESC, oi.id
+    ORDER BY o.id DESC, oi.id  -- newest first; ids only ever go up
     """;
 
         try (Connection conn = getConnection();

@@ -61,5 +61,11 @@ class RupiahTest {
     void formatsWithDots() {
         assertEquals("Rp 15.000", Rupiah.format(15000));
         assertEquals("Rp 1.500.000", Rupiah.format(1_500_000));
+        assertEquals("Rp 0", Rupiah.format(0));
+        assertEquals("Rp 999", Rupiah.format(999));
+        assertEquals("Rp 1.000", Rupiah.format(1000));
+        assertEquals("Rp 100.000", Rupiah.format(100_000));
+        assertEquals("-15.000", Rupiah.group(-15_000));
+        assertEquals("Rp 1.000.000.000.000", Rupiah.format(Rupiah.MAX_AMOUNT));
     }
 }

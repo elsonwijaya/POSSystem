@@ -12,7 +12,6 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.model.PaymentMethod;
-import javafx.utils.AppLog;
 import javafx.utils.ReceiptPrinting;
 import javafx.utils.Rupiah;
 
@@ -34,6 +33,8 @@ public class ReceiptController {
     @FXML private HBox discountRow;
     @FXML
     private Button backButton;
+    @FXML
+    private Button printButton;
 
     private Receipt receipt;
 
@@ -82,13 +83,20 @@ public class ReceiptController {
 
     @FXML
     public void handlePrint() {
-        try {
-            ReceiptPrinting.print(receipt);
-            showSuccess("Receipt printed successfully and PDF copy saved!");
-            handleBack();
-        } catch (Exception e) {
-            AppLog.showError("Print failed", "Error printing receipt: " + e.getMessage(), e);
-        }
+        printButton.setDisable(true);
+        backButton.setDisable(true);
+        printButton.setText("Printing\u2026");
+        ReceiptPrinting.printInBackground(receipt,
+                pdf -> {
+                    showSuccess("Receipt printed and PDF copy saved.");
+                    handleBack();
+                },
+                error -> {
+                    printButton.setText("Print");
+                    printButton.setDisable(false);
+                    backButton.setDisable(false);
+                    showError(ReceiptPrinting.describeFailure(error));
+                });
     }
 
     @FXML
