@@ -7,8 +7,10 @@ import javafx.model.ProductType;
 import java.io.*;
 import java.nio.file.*;
 import java.sql.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,7 +112,7 @@ public class Database {
     }
 
     /** Current schema version, stored in PRAGMA user_version. 0 is every database made before migrations existed. */
-    public static final int SCHEMA_VERSION = 2;
+    public static final int SCHEMA_VERSION = 3;
 
     public static void setup() throws SQLException {
         try (Connection conn = getConnection()) {
@@ -246,6 +248,9 @@ public class Database {
             }
             if (version < 2) {
                 migrateV1ToV2(st, conn);
+            }
+            if (version < 3) {
+                migrateV2ToV3(st, conn);
             }
 
             try (ResultSet rs = st.executeQuery("PRAGMA foreign_key_check")) {
@@ -386,6 +391,44 @@ public class Database {
         }
     }
 
+    // Version 3: order time is an explicit UTC instant in ISO 8601, e.g. 2026-12-19T04:30:00Z
+    private static final String CREATE_ORDERS_V3 = """
+        CREATE TABLE orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            total INTEGER NOT NULL,
+            order_date TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))  -- UTC
+        )
+        """;
+
+    /** Formats instants the way order_date stores them: UTC, whole seconds, so text order is time order. */
+    static final DateTimeFormatter UTC_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'").withZone(ZoneOffset.UTC);
+
+    /**
+     * Older versions stored SQLite's CURRENT_TIMESTAMP: UTC, but as "2026-12-19 04:30:00" with no zone,
+     * which was then read back as local time. Those values are UTC and are converted as such. A value
+     * stored as a number (milliseconds since 1970, as the JDBC driver writes) is converted too. Anything
+     * else stops the migration, leaving the file as it was.
+     */
+    private static void migrateV2ToV3(Statement st, Connection conn) throws SQLException {
+        String converted = """
+            CASE
+                WHEN typeof(order_date) IN ('integer', 'real') AND order_date > 100000000000
+                    THEN strftime('%Y-%m-%dT%H:%M:%SZ', order_date / 1000, 'unixepoch')
+                WHEN typeof(order_date) IN ('integer', 'real')
+                    THEN strftime('%Y-%m-%dT%H:%M:%SZ', order_date, 'unixepoch')
+                ELSE strftime('%Y-%m-%dT%H:%M:%SZ', order_date)
+            END""";
+        try (ResultSet rs = st.executeQuery("SELECT id, order_date FROM orders WHERE (" + converted + ") IS NULL LIMIT 1")) {
+            if (rs.next()) {
+                throw new SQLException("Order #" + rs.getLong(1) + " has a date that can't be read ("
+                        + rs.getString(2) + "); not migrating. The database file was left unchanged.");
+            }
+        }
+        rebuild(st, conn, "orders", CREATE_ORDERS_V3, "id, total, order_date", "id, total, " + converted);
+        st.execute("CREATE INDEX idx_orders_date ON orders (order_date)");
+    }
+
     public static void addProduct(Product product) throws SQLException {
         String sql = "INSERT INTO products (type, variant, price, active) VALUES (?, ?, ?, 1)";
 
@@ -475,10 +518,15 @@ public class Database {
      * @return the new order's id
      */
     public static long saveOrder(Order order) throws SQLException {
+        return saveOrder(order, Instant.now());
+    }
+
+    /** Saves the order as made at the given moment. */
+    public static long saveOrder(Order order, Instant when) throws SQLException {
         if (order.getItems().isEmpty()) {
             throw new SQLException("Order has no items.");
         }
-        String orderSql = "INSERT INTO orders (total) VALUES (?)";
+        String orderSql = "INSERT INTO orders (total, order_date) VALUES (?, ?)";
         String itemSql = """
             INSERT INTO order_items (order_id, product_id, product_type, product_variant, quantity, price_per_unit)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -490,6 +538,7 @@ public class Database {
                 long orderId;
                 try (PreparedStatement pstmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS)) {
                     pstmt.setLong(1, order.getTotal());
+                    pstmt.setString(2, UTC_TIMESTAMP.format(when));
                     if (pstmt.executeUpdate() != 1) {
                         throw new SQLException("Creating order failed, no rows affected.");
                     }
@@ -592,7 +641,7 @@ public class Database {
                     currentItems = new ArrayList<>();
                     currentOrder.put("orderId", orderId);
                     currentOrder.put("total", rs.getLong("total"));
-                    currentOrder.put("date", rs.getTimestamp("order_date"));
+                    currentOrder.put("date", Instant.parse(rs.getString("order_date"))); // UTC; convert for display
                     currentOrder.put("items", currentItems);
                     orderHistory.add(currentOrder);
                     currentOrderId = orderId;

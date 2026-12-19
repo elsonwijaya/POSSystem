@@ -14,7 +14,8 @@ import javafx.model.ProductType;
 import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
-import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -76,8 +77,8 @@ public class OrderHistoryController {
                 new SimpleStringProperty(data.getValue().get("orderId").toString()));
 
         dateColumn.setCellValueFactory(data -> {
-            Timestamp ts = (Timestamp) data.getValue().get("date");
-            return new SimpleStringProperty(ts.toLocalDateTime().format(DATE_FORMATTER));
+            Instant when = (Instant) data.getValue().get("date");
+            return new SimpleStringProperty(DATE_FORMATTER.format(when.atZone(ZoneId.systemDefault())));
         });
 
         totalColumn.setCellValueFactory(data ->
@@ -116,8 +117,9 @@ public class OrderHistoryController {
 
         List<Map<String, Object>> filteredOrders = allOrders.stream()
                 .filter(order -> {
-                    Timestamp orderDate = (Timestamp) order.get("date");
-                    return orderDate.toLocalDateTime().toLocalDate().equals(datePicker.getValue());
+                    // Orders are stored in UTC; the day is the shop's local day
+                    Instant when = (Instant) order.get("date");
+                    return when.atZone(ZoneId.systemDefault()).toLocalDate().equals(datePicker.getValue());
                 })
                 .collect(Collectors.toList());
 
