@@ -2,7 +2,10 @@ package database;
 
 import javafx.model.Product;
 import javafx.model.Order;
+import javafx.model.Payment;
+import javafx.model.PaymentMethod;
 import javafx.model.ProductType;
+import javafx.model.Receipt;
 
 import java.io.*;
 import java.nio.file.*;
@@ -16,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.stream.Collectors;
 
@@ -112,7 +116,7 @@ public class Database {
     }
 
     /** Current schema version, stored in PRAGMA user_version. 0 is every database made before migrations existed. */
-    public static final int SCHEMA_VERSION = 3;
+    public static final int SCHEMA_VERSION = 4;
 
     public static void setup() throws SQLException {
         try (Connection conn = getConnection()) {
@@ -251,6 +255,9 @@ public class Database {
             }
             if (version < 3) {
                 migrateV2ToV3(st, conn);
+            }
+            if (version < 4) {
+                migrateV3ToV4(st);
             }
 
             try (ResultSet rs = st.executeQuery("PRAGMA foreign_key_check")) {
@@ -429,6 +436,31 @@ public class Database {
         st.execute("CREATE INDEX idx_orders_date ON orders (order_date)");
     }
 
+    /**
+     * Version 4: each order keeps its subtotal, discount and how it was paid. For older orders the subtotal
+     * is rebuilt from their lines and the discount is subtotal minus total; how they were paid was never
+     * recorded, so payment_method, cash_received and change_given stay NULL ("not recorded").
+     */
+    private static void migrateV3ToV4(Statement st) throws SQLException {
+        st.execute("ALTER TABLE orders ADD COLUMN subtotal INTEGER");
+        st.execute("ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0");
+        st.execute("ALTER TABLE orders ADD COLUMN discount_percent INTEGER NOT NULL DEFAULT 0");
+        st.execute("ALTER TABLE orders ADD COLUMN payment_method TEXT");  // CASH, E_PAYMENT; NULL = not recorded
+        st.execute("ALTER TABLE orders ADD COLUMN cash_received INTEGER");
+        st.execute("ALTER TABLE orders ADD COLUMN change_given INTEGER");
+        st.execute("""
+            UPDATE orders SET subtotal = COALESCE(
+                (SELECT SUM(oi.quantity * oi.price_per_unit) FROM order_items oi WHERE oi.order_id = orders.id),
+                total)
+            """);
+        st.execute("UPDATE orders SET subtotal = total WHERE subtotal < total");
+        st.execute("UPDATE orders SET discount = subtotal - total");
+        st.execute("""
+            UPDATE orders SET discount_percent = CAST(ROUND(discount * 100.0 / subtotal) AS INTEGER)
+            WHERE discount > 0 AND subtotal > 0
+            """);
+    }
+
     public static void addProduct(Product product) throws SQLException {
         String sql = "INSERT INTO products (type, variant, price, active) VALUES (?, ?, ?, 1)";
 
@@ -517,16 +549,25 @@ public class Database {
      *
      * @return the new order's id
      */
-    public static long saveOrder(Order order) throws SQLException {
-        return saveOrder(order, Instant.now());
+    public static long saveOrder(Order order, Payment payment) throws SQLException {
+        return saveOrder(order, payment, Instant.now());
     }
 
-    /** Saves the order as made at the given moment. */
-    public static long saveOrder(Order order, Instant when) throws SQLException {
+    /** Saves the order, with how it was paid, as made at the given moment. */
+    public static long saveOrder(Order order, Payment payment, Instant when) throws SQLException {
         if (order.getItems().isEmpty()) {
             throw new SQLException("Order has no items.");
         }
-        String orderSql = "INSERT INTO orders (total, order_date) VALUES (?, ?)";
+        long total = order.getTotal();
+        if (payment.received() - payment.change() != total) {
+            throw new SQLException("Payment doesn't match the order total: received " + payment.received()
+                    + ", change " + payment.change() + ", total " + total + ".");
+        }
+        String orderSql = """
+            INSERT INTO orders (total, order_date, subtotal, discount, discount_percent,
+                                payment_method, cash_received, change_given)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """;
         String itemSql = """
             INSERT INTO order_items (order_id, product_id, product_type, product_variant, quantity, price_per_unit)
             VALUES (?, ?, ?, ?, ?, ?)
@@ -537,8 +578,14 @@ public class Database {
             try {
                 long orderId;
                 try (PreparedStatement pstmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS)) {
-                    pstmt.setLong(1, order.getTotal());
+                    pstmt.setLong(1, total);
                     pstmt.setString(2, UTC_TIMESTAMP.format(when));
+                    pstmt.setLong(3, order.getSubtotal());
+                    pstmt.setLong(4, order.getDiscount());
+                    pstmt.setInt(5, order.getDiscountPercent());
+                    pstmt.setString(6, payment.method().name());
+                    pstmt.setLong(7, payment.received());
+                    pstmt.setLong(8, payment.change());
                     if (pstmt.executeUpdate() != 1) {
                         throw new SQLException("Creating order failed, no rows affected.");
                     }
@@ -618,7 +665,8 @@ public class Database {
         List<Map<String, Object>> orderHistory = new ArrayList<>();
 
         String sql = """
-    SELECT o.id, o.total, o.order_date,
+    SELECT o.id, o.total, o.order_date, o.subtotal, o.discount, o.discount_percent,
+           o.payment_method, o.cash_received, o.change_given,
            oi.quantity, oi.price_per_unit,
            oi.product_type, oi.product_variant
     FROM orders o
@@ -642,6 +690,12 @@ public class Database {
                     currentOrder.put("orderId", orderId);
                     currentOrder.put("total", rs.getLong("total"));
                     currentOrder.put("date", Instant.parse(rs.getString("order_date"))); // UTC; convert for display
+                    currentOrder.put("subtotal", rs.getLong("subtotal"));
+                    currentOrder.put("discount", rs.getLong("discount"));
+                    currentOrder.put("discountPercent", rs.getInt("discount_percent"));
+                    currentOrder.put("paymentMethod", paymentMethod(rs.getString("payment_method")));
+                    currentOrder.put("cashReceived", nullableLong(rs, "cash_received"));
+                    currentOrder.put("change", nullableLong(rs, "change_given"));
                     currentOrder.put("items", currentItems);
                     orderHistory.add(currentOrder);
                     currentOrderId = orderId;
@@ -674,14 +728,16 @@ public class Database {
     public static List<Map<String, Object>> getProductSalesStats() throws SQLException {
         String sql = """
         SELECT MAX(type) AS type, MAX(variant) AS variant,
-               SUM(quantity) AS total_quantity, SUM(sales) AS total_sales
+               SUM(quantity) AS total_quantity, CAST(ROUND(SUM(sales)) AS INTEGER) AS total_sales
         FROM (
             SELECT CASE WHEN p.id IS NULL THEN 'n:' || oi.product_type || '|' || oi.product_variant
                         ELSE 'p:' || p.id END AS grp,
                    COALESCE(p.type, oi.product_type) AS type,
                    COALESCE(p.variant, oi.product_variant) AS variant,
                    oi.quantity AS quantity,
-                   oi.quantity * oi.price_per_unit AS sales
+                   -- The line's share of the order after its discount
+                   CASE WHEN o.subtotal > 0 THEN oi.quantity * oi.price_per_unit * 1.0 * o.total / o.subtotal
+                        ELSE oi.quantity * oi.price_per_unit END AS sales
             FROM order_items oi
             JOIN orders o ON o.id = oi.order_id
             LEFT JOIN products p ON p.id = oi.product_id
@@ -709,6 +765,55 @@ public class Database {
         }
 
         return stats;
+    }
+
+    private static PaymentMethod paymentMethod(String stored) {
+        if (stored == null) return null;
+        try {
+            return PaymentMethod.valueOf(stored);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private static Long nullableLong(ResultSet rs, String column) throws SQLException {
+        long value = rs.getLong(column);
+        return rs.wasNull() ? null : value;
+    }
+
+    /** The receipt of a saved order, for reprinting. Empty if there is no such order. */
+    public static Optional<Receipt> getReceipt(long orderId) throws SQLException {
+        String orderSql = """
+            SELECT id, order_date, subtotal, discount, discount_percent, total,
+                   payment_method, cash_received, change_given
+            FROM orders WHERE id = ?
+            """;
+        String linesSql = """
+            SELECT product_type, product_variant, quantity, price_per_unit
+            FROM order_items WHERE order_id = ? ORDER BY id
+            """;
+        try (Connection conn = getConnection();
+             PreparedStatement orderStmt = conn.prepareStatement(orderSql);
+             PreparedStatement linesStmt = conn.prepareStatement(linesSql)) {
+            orderStmt.setLong(1, orderId);
+            linesStmt.setLong(1, orderId);
+            List<Receipt.Line> lines = new ArrayList<>();
+            try (ResultSet rs = linesStmt.executeQuery()) {
+                while (rs.next()) {
+                    String type = ProductType.displayNameOf(rs.getString("product_type"));
+                    String variant = rs.getString("product_variant");
+                    lines.add(new Receipt.Line(type.isEmpty() ? variant : type + " - " + variant,
+                            rs.getInt("quantity"), rs.getLong("price_per_unit")));
+                }
+            }
+            try (ResultSet rs = orderStmt.executeQuery()) {
+                if (!rs.next()) return Optional.empty();
+                return Optional.of(new Receipt(rs.getLong("id"), Instant.parse(rs.getString("order_date")), lines,
+                        rs.getLong("subtotal"), rs.getInt("discount_percent"), rs.getLong("discount"),
+                        rs.getLong("total"), paymentMethod(rs.getString("payment_method")),
+                        nullableLong(rs, "cash_received"), nullableLong(rs, "change_given")));
+            }
+        }
     }
 
     public static String generateReceiptFileName(String type) {

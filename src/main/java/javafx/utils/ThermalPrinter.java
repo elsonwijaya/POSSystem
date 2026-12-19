@@ -4,7 +4,6 @@ import com.github.anastaciocintra.escpos.EscPos;
 import com.github.anastaciocintra.escpos.EscPosConst;
 import com.github.anastaciocintra.escpos.Style;
 import com.github.anastaciocintra.output.PrinterOutputStream;
-import javafx.model.Product;
 import javafx.model.Receipt;
 
 import javax.print.PrintService;
@@ -17,12 +16,9 @@ import java.awt.print.Paper;
 import java.awt.print.Printable;
 import java.awt.print.PrinterJob;
 import java.io.File;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 public class ThermalPrinter implements Printable {
     private static final int PRINTER_WIDTH_MM = 58;
@@ -36,8 +32,39 @@ public class ThermalPrinter implements Printable {
         this.lines = new ArrayList<>();
     }
 
+    private static final DateTimeFormatter RECEIPT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+
+    private static String money(long amount) {
+        return String.format("Rp %,d", amount);
+    }
+
+    /** The totals block, shared by the paper and PDF receipts so they can't disagree. */
+    private List<String> totalLines() {
+        List<String> out = new ArrayList<>();
+        out.add(String.format("Subtotal: %s", money(receipt.getSubtotal())));
+        if (receipt.getDiscount() > 0) {
+            out.add(String.format("%s: -%s", receipt.getDiscountDescription(), money(receipt.getDiscount())));
+        }
+        out.add(String.format("TOTAL: %s", money(receipt.getTotal())));
+        if (receipt.getPaymentMethod() != null) {
+            out.add(String.format("%s: %s", receipt.getPaymentMethod().getDisplayName(),
+                    money(receipt.getAmountReceived())));
+            out.add(String.format("Change: %s", money(receipt.getChange())));
+        }
+        return out;
+    }
+
+    private String orderLine() {
+        return "Order #" + receipt.getOrderId();
+    }
+
+    private String dateLine() {
+        return "Date: " + receipt.getLocalDateTime().format(RECEIPT_TIME);
+    }
+
     private void generateReceiptContent() {
-        String separator = "-".repeat(32);
+        String separator = "-".repeat(CHAR_WIDTH);
+        lines.clear();
 
         // Header
         lines.add(centerText(receipt.getBusinessName()));
@@ -45,65 +72,28 @@ public class ThermalPrinter implements Printable {
         lines.add(centerText("Instagram: " + receipt.getInstagram()));
         lines.add(separator);
         lines.add(centerText("INVOICE"));
+        lines.add(centerText(orderLine()));
         lines.add(separator);
 
-        // Fixed Column Headers - using specific spacing
         lines.add(String.format("%-22s%10s", "Description", "Amount"));
         lines.add(separator);
 
-        // Sort and add items
-        List<Map.Entry<Product, Integer>> sortedItems = receipt.getOrder().getItems().entrySet()
-                .stream()
-                .sorted((a, b) -> {
-                    String productA = a.getKey().getType().getDisplayName() + a.getKey().getVariant();
-                    String productB = b.getKey().getType().getDisplayName() + b.getKey().getVariant();
-                    return productA.compareTo(productB);
-                })
-                .collect(Collectors.toList());
-
-        // Items
-        for (Map.Entry<Product, Integer> entry : sortedItems) {
-            Product product = entry.getKey();
-            int quantity = entry.getValue();
-            long price = product.getPrice();
-            long totalPrice = price * quantity;
-
-            lines.add(String.format("%s - %s",
-                    product.getType().getDisplayName(),
-                    product.getVariant()));
-            lines.add(rightAlign(String.format("%dx%,d = Rp %,d",
-                    quantity, price, totalPrice)));
+        for (Receipt.Line line : receipt.getLines()) {
+            lines.add(line.name());
+            lines.add(rightAlign(String.format("%dx%,d = %s", line.quantity(), line.unitPrice(), money(line.total()))));
         }
 
         lines.add(separator);
-
-        // Get subtotal and check for discount
-        // Same figures as the screen: the discount comes from Order, never recomputed here
-        javafx.model.Order order = receipt.getOrder();
-        lines.add(rightAlign(String.format("Total: Rp %,d", order.getSubtotal())));
-        if (order.getDiscount() > 0) {
-            lines.add(rightAlign(String.format("Discount (%d%%): -Rp %,d", order.getDiscountPercent(), order.getDiscount())));
-        }
-
-        // Payment and change lines
-        if (receipt.isEPayment()) {
-            lines.add(rightAlign(String.format("E-payment: Rp %,d", receipt.getCashGiven())));
-        } else {
-            lines.add(rightAlign(String.format("Cash: Rp %,d", receipt.getCashGiven())));
-        }
-        lines.add(rightAlign(String.format("Change: Rp %,d", receipt.getChange())));
-
+        totalLines().forEach(text -> lines.add(rightAlign(text)));
         lines.add(separator);
         lines.add(separator);
 
-        // Date and footer
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-        lines.add("Date: " + LocalDateTime.now().format(formatter));
+        lines.add(dateLine());
         lines.add("");
         lines.add(centerText("Thank you for your purchase!"));
         lines.add("");
         lines.add(centerText("Best served cold"));
-        lines.add(centerText("Please kept refrigerated"));
+        lines.add(centerText("Please keep refrigerated"));
     }
 
     public void printToThermalPrinter() throws Exception {
@@ -116,7 +106,6 @@ public class ThermalPrinter implements Printable {
 
             Style centerStyle = new Style().setJustification(Style.Justification.Center);
             Style rightStyle = new Style().setJustification(Style.Justification.Right);
-            Style leftStyle = new Style().setJustification(Style.Justification.Left_Default);
             Style titleStyle = new Style().setJustification(Style.Justification.Center).setFontSize(Style.FontSize._2, Style.FontSize._2);
             Style extraSmallStyle = new Style().setJustification(Style.Justification.Left_Default).setFontSize(Style.FontSize._1, Style.FontSize._1).setFontName(Style.FontName.Font_B);
 
@@ -126,65 +115,35 @@ public class ThermalPrinter implements Printable {
                     .writeLF(extraSmallStyle, "Instagram: " + receipt.getInstagram())
                     .writeLF(centerStyle, "-".repeat(32))
                     .writeLF(centerStyle, "INVOICE")
+                    .writeLF(centerStyle, orderLine())
                     .writeLF(centerStyle, "-".repeat(32));
 
             // Description and Amount headers
             escpos.writeLF(extraSmallStyle, String.format("%-22s%10s", "Description", "Amount"))
                     .writeLF(centerStyle, "-".repeat(32));
 
-            // Items
-            List<Map.Entry<Product, Integer>> sortedItems = receipt.getOrder().getItems().entrySet()
-                    .stream()
-                    .sorted((a, b) -> {
-                        String productA = a.getKey().getType().getDisplayName() + a.getKey().getVariant();
-                        String productB = b.getKey().getType().getDisplayName() + b.getKey().getVariant();
-                        return productA.compareTo(productB);
-                    })
-                    .collect(Collectors.toList());
-
-            for (int i = 0; i < sortedItems.size(); i++) {
-                Map.Entry<Product, Integer> entry = sortedItems.get(i);
-                Product product = entry.getKey();
-                int quantity = entry.getValue();
-                long price = product.getPrice();
-                long totalPrice = price * quantity;
-
-                escpos.writeLF(extraSmallStyle, String.format("%s - %s",
-                        product.getType().getDisplayName(),
-                        product.getVariant()));
-                escpos.writeLF(extraSmallStyle, String.format("%dx%,d = Rp %,d",
-                        quantity, price, totalPrice));
-
-                // Add new line
-                if (i < sortedItems.size() - 1) {
+            List<Receipt.Line> items = receipt.getLines();
+            for (int i = 0; i < items.size(); i++) {
+                Receipt.Line line = items.get(i);
+                escpos.writeLF(extraSmallStyle, line.name());
+                escpos.writeLF(extraSmallStyle, String.format("%dx%,d = %s",
+                        line.quantity(), line.unitPrice(), money(line.total())));
+                if (i < items.size() - 1) {
                     escpos.feed(1);
                 }
             }
 
             escpos.writeLF(centerStyle, "-".repeat(32));
-
-            // Updated totals section with conditional discount
-            javafx.model.Order order = receipt.getOrder();
-            escpos.writeLF(rightStyle, String.format("Total: Rp %,d", order.getSubtotal()));
-            if (order.getDiscount() > 0) {
-                escpos.writeLF(rightStyle, String.format("Discount (%d%%): -Rp %,d", order.getDiscountPercent(), order.getDiscount()));
+            for (String text : totalLines()) {
+                escpos.writeLF(rightStyle, text);
             }
 
-            // Payment and change
-            escpos.writeLF(rightStyle, String.format("%s: Rp %,d",
-                    receipt.isEPayment() ? "E-payment" : "Cash",
-                    receipt.getCashGiven()));
-            escpos.writeLF(rightStyle, String.format("Change: Rp %,d", receipt.getChange()));
-
-            // Footer
             escpos.writeLF(centerStyle, "-".repeat(32))
                     .writeLF(centerStyle, "-".repeat(32));
 
-            // Date
-            escpos.writeLF(extraSmallStyle, "Date: " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")))
+            escpos.writeLF(extraSmallStyle, dateLine())
                     .feed(1);
 
-            // Footer
             escpos.writeLF(centerStyle, "Thank you for your purchase!")
                     .feed(1)
                     .writeLF(centerStyle, "Best served cold")
@@ -196,7 +155,7 @@ public class ThermalPrinter implements Printable {
             printerOS.close();
 
         } catch (Exception e) {
-            throw new Exception("Failed to print to thermal printer: " + e.getMessage());
+            throw new Exception("Failed to print to thermal printer: " + e.getMessage(), e);
         }
     }
 
@@ -232,7 +191,7 @@ public class ThermalPrinter implements Printable {
         return PAGE_EXISTS;
     }
 
-    public void printReceipt(Receipt receipt, String outputPath) throws Exception {
+    public void printReceipt(String outputPath) throws Exception {
         generateReceiptContent();
 
         PrinterJob job = PrinterJob.getPrinterJob();
