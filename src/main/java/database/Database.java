@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 // Handles all database operations and initialisation
 public class Database {
@@ -322,23 +323,23 @@ public class Database {
         return orderHistory;
     }
 
-
     public static List<Map<String, Object>> getProductSalesStats() throws SQLException {
         String sql = """
         SELECT 
             p.type,
             p.variant,
-            COALESCE(SUM(oi.quantity), 0) as total_quantity,
-            COALESCE(SUM(oi.quantity * oi.price_per_unit), 0) as total_sales
+            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) as total_quantity,
+            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity * oi.price_per_unit ELSE 0 END), 0) as total_sales
         FROM products p
         LEFT JOIN order_items oi ON p.id = oi.product_id
+        LEFT JOIN orders o ON oi.order_id = o.id
         GROUP BY p.type, p.variant
         ORDER BY 
             CASE 
-                WHEN COALESCE(SUM(oi.quantity), 0) = 0 THEN 1 
+                WHEN COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) = 0 THEN 1 
                 ELSE 0 
             END,
-            COALESCE(SUM(oi.quantity), 0) DESC,
+            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) DESC,
             p.type,
             p.variant
     """;
