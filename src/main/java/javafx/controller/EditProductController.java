@@ -136,12 +136,9 @@ public class EditProductController {
         try {
             double newPrice = Double.parseDouble(priceText);
 
-            // Remove old product
-            Database.removeProduct(selectedProduct);
-
-            // Add updated product
-            Product updatedProduct = new Product(newType, newVariant, newPrice);
-            Database.addProduct(updatedProduct);
+            // Update in place: same id, so sales history stays attached. Fails without changing anything
+            Product updatedProduct = new Product(selectedProduct.getId(), newType, newVariant, newPrice);
+            Database.updateProduct(updatedProduct);
 
             statusLabel.setText("Product updated successfully!");
             loadProducts(); // Refresh the product list

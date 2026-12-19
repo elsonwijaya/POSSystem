@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.stream.Collectors;
 
 // Handles all database operations and initialisation
@@ -92,85 +93,300 @@ public class Database {
 
     public static Connection getConnection() throws SQLException {
         if (connection == null || connection.isClosed()) {
-            connection = DriverManager.getConnection(databaseUrl);
+            // Foreign keys are per connection in SQLite. Order lines are removed with their order,
+            // and a product row that order lines point to can't be deleted.
+            Properties props = new Properties();
+            props.setProperty("foreign_keys", "true");
+            connection = DriverManager.getConnection(databaseUrl, props);
         }
         return connection;
     }
 
+    /** Opens the database file at the given path, creating and migrating it as needed. Used by tests. */
+    public static void initializeAt(Path dbFile) throws SQLException {
+        databaseUrl = "jdbc:sqlite:" + dbFile.toAbsolutePath();
+        connection = null;
+        setup();
+    }
+
+    /** Current schema version, stored in PRAGMA user_version. 0 is every database made before migrations existed. */
+    public static final int SCHEMA_VERSION = 1;
+
     public static void setup() throws SQLException {
-        // Step 1: Establish a connection
-        try (Connection connection = getConnection();
-             Statement statement = connection.createStatement()) {
-
-            // Step 2: Create the products table if it doesn't exist
-            String createProductsTableSQL = """
-        CREATE TABLE IF NOT EXISTS products (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            type TEXT NOT NULL,
-            variant TEXT NOT NULL,
-            price REAL NOT NULL,
-            UNIQUE(type, variant)
-        );
-        """;
-
-
-            // Step 3: Create the orders table if it doesn't exist
-            String createOrdersTableSQL = """
-        CREATE TABLE IF NOT EXISTS orders (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            total REAL NOT NULL,
-            order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-        """;
-
-            // Step 4: Create the order_items table (for each product sold in an order) if it doesn't exist
-            String createOrderItemsTableSQL = """
-        CREATE TABLE IF NOT EXISTS order_items (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            order_id INTEGER NOT NULL,  -- The order this item belongs to
-            product_id INTEGER NOT NULL,  -- The product being sold
-            quantity INTEGER NOT NULL,  -- Number of units of the product sold
-            price_per_unit REAL NOT NULL,  -- Price per unit at the time of sale
-            FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
-            FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
-        );
-        """;
-
-
-            // Step 4: Execute the SQL statements to create the tables
-            statement.execute(createProductsTableSQL);
-            statement.execute(createOrdersTableSQL);
-            statement.execute(createOrderItemsTableSQL);
-
-            System.out.println("Database setup complete. Tables created if they didn't exist.");
-
+        try (Connection conn = getConnection()) {
+            migrate(conn);
+            System.out.println("Database setup complete. Schema version " + SCHEMA_VERSION + ".");
         } catch (SQLException e) {
             throw new SQLException("Error during database setup: " + e.getMessage(), e);
         }
     }
 
+    private static int userVersion(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery("PRAGMA user_version")) {
+            return rs.next() ? rs.getInt(1) : 0;
+        }
+    }
+
+    private static boolean tableExists(Connection conn, String table) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")) {
+            ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
+    }
+
+    private static List<String> columns(Connection conn, String table) throws SQLException {
+        List<String> cols = new ArrayList<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                cols.add(rs.getString("name"));
+            }
+        }
+        return cols;
+    }
+
+    private static long sequence(Connection conn, String table) throws SQLException {
+        if (!tableExists(conn, "sqlite_sequence")) return 0;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT seq FROM sqlite_sequence WHERE name = ?")) {
+            ps.setString(1, table);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0;
+            }
+        }
+    }
+
+    /** Keeps AUTOINCREMENT from handing out an id that was used before the table was rebuilt. */
+    private static void restoreSequence(Connection conn, String table, long seq) throws SQLException {
+        if (seq <= 0) return;
+        try (PreparedStatement update = conn.prepareStatement(
+                "UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = ?")) {
+            update.setLong(1, seq);
+            update.setString(2, table);
+            if (update.executeUpdate() == 0) {
+                try (PreparedStatement insert = conn.prepareStatement(
+                        "INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)")) {
+                    insert.setString(1, table);
+                    insert.setLong(2, seq);
+                    insert.executeUpdate();
+                }
+            }
+        }
+    }
+
+    private static final String CREATE_PRODUCTS_V1 = """
+        CREATE TABLE products (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            type TEXT NOT NULL,
+            variant TEXT NOT NULL,
+            price REAL NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1  -- 0 = removed; kept so past sales still point at it
+        )
+        """;
+
+    // Only one active product per name; a removed product's name can be reused
+    private static final String CREATE_PRODUCTS_NAME_INDEX_V1 =
+            "CREATE UNIQUE INDEX idx_products_active_name ON products (type, variant) WHERE active = 1";
+
+    private static final String CREATE_ORDERS_V1 = """
+        CREATE TABLE orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            total REAL NOT NULL,
+            order_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+        """;
+
+    // Each line keeps the product name and price at the time of sale, so history doesn't depend
+    // on the product still existing. No cascade from products: removing a product never touches sales.
+    private static final String CREATE_ORDER_ITEMS_V1 = """
+        CREATE TABLE order_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+            product_id INTEGER REFERENCES products(id),  -- NULL if the product was lost by an older version
+            product_type TEXT NOT NULL,
+            product_variant TEXT NOT NULL,
+            quantity INTEGER NOT NULL,
+            price_per_unit REAL NOT NULL
+        )
+        """;
+
+    private static final String CREATE_ORDER_ITEMS_INDEX_V1 =
+            "CREATE INDEX idx_order_items_order ON order_items (order_id)";
+
+    /** Shown for order lines whose product was deleted by a version before 1 of the schema. */
+    public static final String UNKNOWN_PRODUCT = "Unknown product";
+
+    /**
+     * Brings the database up to {@link #SCHEMA_VERSION}. Each step runs in one transaction, so a failure
+     * leaves the file exactly as it was.
+     */
+    static void migrate(Connection conn) throws SQLException {
+        int version = userVersion(conn);
+        if (version > SCHEMA_VERSION) {
+            throw new SQLException("Database was created by a newer version of the app (schema "
+                    + version + "). Please install the latest version.");
+        }
+        if (version == SCHEMA_VERSION) return;
+
+        // Tables are rebuilt below; foreign keys must be off for that and can only change outside a transaction
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA foreign_keys = OFF");
+        }
+        conn.setAutoCommit(false);
+        try (Statement st = conn.createStatement()) {
+            if (!tableExists(conn, "products")) {
+                createFreshV1(st, conn);
+            } else {
+                migrateV0ToV1(st, conn);
+            }
+
+            try (ResultSet rs = st.executeQuery("PRAGMA foreign_key_check")) {
+                if (rs.next()) {
+                    throw new SQLException("Migration left broken references in table " + rs.getString(1));
+                }
+            }
+            st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+            conn.commit();
+            System.out.println("Database migrated from schema " + version + " to " + SCHEMA_VERSION);
+        } catch (SQLException | RuntimeException e) {
+            conn.rollback();
+            throw e;
+        } finally {
+            conn.setAutoCommit(true);
+            try (Statement st = conn.createStatement()) {
+                st.execute("PRAGMA foreign_keys = ON");
+            }
+        }
+    }
+
+    private static void createFreshV1(Statement st, Connection conn) throws SQLException {
+        st.execute(CREATE_PRODUCTS_V1);
+        st.execute(CREATE_PRODUCTS_NAME_INDEX_V1);
+        if (!tableExists(conn, "orders")) {
+            st.execute(CREATE_ORDERS_V1);
+        }
+        if (tableExists(conn, "order_items")) {
+            throw new SQLException("Found order lines but no products table; not touching this database.");
+        }
+        st.execute(CREATE_ORDER_ITEMS_V1);
+        st.execute(CREATE_ORDER_ITEMS_INDEX_V1);
+    }
+
+    /**
+     * Version 0 is the original schema: products with UNIQUE(type, variant), and order_items holding only
+     * product_id with ON DELETE CASCADE. Editing a product used to delete and re-insert it, so some order
+     * lines point at product ids that no longer exist.
+     */
+    private static void migrateV0ToV1(Statement st, Connection conn) throws SQLException {
+        List<String> productCols = columns(conn, "products");
+        if (!productCols.containsAll(List.of("id", "type", "variant", "price"))) {
+            throw new SQLException("Products table has an unexpected layout " + productCols
+                    + "; not migrating. The database file was left unchanged.");
+        }
+        if (!tableExists(conn, "orders")) {
+            st.execute(CREATE_ORDERS_V1);
+        }
+
+        // Products: same rows and ids, plus the active flag, minus the table-wide UNIQUE
+        long productSeq = sequence(conn, "products");
+        st.execute(CREATE_PRODUCTS_V1.replace("CREATE TABLE products", "CREATE TABLE products_v1"));
+        st.execute("INSERT INTO products_v1 (id, type, variant, price, active) "
+                + "SELECT id, type, variant, price, 1 FROM products");
+        st.execute("DROP TABLE products");
+        st.execute("ALTER TABLE products_v1 RENAME TO products");
+        st.execute(CREATE_PRODUCTS_NAME_INDEX_V1);
+        restoreSequence(conn, "products", productSeq);
+
+        // Order lines: copy the product name from the product it points to. Lines whose product is gone
+        // keep their quantity and price and get a placeholder name. Lines of orders that were deleted
+        // (the cascade never ran, foreign keys were off) are dropped, as the delete intended.
+        st.execute(CREATE_ORDER_ITEMS_V1.replace("CREATE TABLE order_items", "CREATE TABLE order_items_v1"));
+        if (tableExists(conn, "order_items")) {
+            List<String> itemCols = columns(conn, "order_items");
+            if (!itemCols.containsAll(List.of("id", "order_id", "product_id", "quantity", "price_per_unit"))) {
+                throw new SQLException("Order items table has an unexpected layout " + itemCols
+                        + "; not migrating. The database file was left unchanged.");
+            }
+            long itemSeq = sequence(conn, "order_items");
+            st.execute("""
+                INSERT INTO order_items_v1
+                    (id, order_id, product_id, product_type, product_variant, quantity, price_per_unit)
+                SELECT oi.id, oi.order_id, p.id,
+                       COALESCE(p.type, ''), COALESCE(p.variant, '%s'),
+                       oi.quantity, oi.price_per_unit
+                FROM order_items oi
+                LEFT JOIN products p ON p.id = oi.product_id
+                WHERE oi.order_id IN (SELECT id FROM orders)
+                """.formatted(UNKNOWN_PRODUCT));
+            st.execute("DROP TABLE order_items");
+            st.execute("ALTER TABLE order_items_v1 RENAME TO order_items");
+            restoreSequence(conn, "order_items", itemSeq);
+        } else {
+            st.execute("ALTER TABLE order_items_v1 RENAME TO order_items");
+        }
+        st.execute(CREATE_ORDER_ITEMS_INDEX_V1);
+    }
+
     public static void addProduct(Product product) throws SQLException {
-        String sql = "INSERT INTO products (type, variant, price) VALUES (?, ?, ?)";  // changed name to variant
+        String sql = "INSERT INTO products (type, variant, price, active) VALUES (?, ?, ?, 1)";
 
         try (Connection connection = getConnection();
              PreparedStatement pstmt = connection.prepareStatement(sql)) {
             pstmt.setString(1, product.getType().name());
-            pstmt.setString(2, product.getVariant());  // changed from getName
+            pstmt.setString(2, product.getVariant());
             pstmt.setDouble(3, product.getPrice());
             pstmt.executeUpdate();
+        } catch (SQLException e) {
+            throw friendlyProductError(e, product);
         }
     }
 
-    public static boolean removeProduct(Product product) throws SQLException {
-        String sql = "DELETE FROM products WHERE type = ? AND variant = ? AND price = ?";
+    /**
+     * Changes a product in place. Its id stays the same, so it keeps its sales history, and past order
+     * lines keep the name and price they were sold at. If the update fails (for example the new name is
+     * taken) nothing changes.
+     */
+    public static void updateProduct(Product product) throws SQLException {
+        if (product.getId() <= 0) {
+            throw new SQLException("Product has no id; reload the product list and try again.");
+        }
+        String sql = "UPDATE products SET type = ?, variant = ?, price = ? WHERE id = ? AND active = 1";
 
         try (Connection conn = getConnection();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, product.getType().name());
             pstmt.setString(2, product.getVariant());
             pstmt.setDouble(3, product.getPrice());
-            int affectedRows = pstmt.executeUpdate();
-            return affectedRows > 0;
+            pstmt.setLong(4, product.getId());
+            if (pstmt.executeUpdate() == 0) {
+                throw new SQLException("Product no longer exists; reload the product list and try again.");
+            }
+        } catch (SQLException e) {
+            throw friendlyProductError(e, product);
+        }
+    }
+
+    private static SQLException friendlyProductError(SQLException e, Product product) {
+        String msg = e.getMessage();
+        if (msg != null && msg.contains("UNIQUE")) {
+            return new SQLException("A product named \"" + product.getType().getDisplayName() + " - "
+                    + product.getVariant() + "\" already exists.", e);
+        }
+        return e;
+    }
+
+    /**
+     * Hides a product from the product lists. The row stays so that past sales still point at it.
+     */
+    public static boolean removeProduct(Product product) throws SQLException {
+        String sql = "UPDATE products SET active = 0 WHERE id = ? AND active = 1";
+
+        try (Connection conn = getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setLong(1, product.getId());
+            return pstmt.executeUpdate() > 0;
         } catch (SQLException e) {
             System.err.println("Error removing product: " + e.getMessage());
             throw new SQLException("Failed to remove product: " + e.getMessage(), e);
@@ -179,7 +395,7 @@ public class Database {
 
     public static List<Product> getAllProducts() {
         List<Product> products = new ArrayList<>();
-        String sql = "SELECT type, variant, price FROM products ORDER BY type, variant";  // changed name to variant
+        String sql = "SELECT id, type, variant, price FROM products WHERE active = 1 ORDER BY type, variant";
 
         try (Connection connection = getConnection();
              Statement stmt = connection.createStatement();
@@ -187,9 +403,7 @@ public class Database {
 
             while (rs.next()) {
                 ProductType type = ProductType.valueOf(rs.getString("type"));
-                String variant = rs.getString("variant");  // changed from name
-                double price = rs.getDouble("price");
-                products.add(new Product(type, variant, price));
+                products.add(new Product(rs.getLong("id"), type, rs.getString("variant"), rs.getDouble("price")));
             }
         } catch (SQLException e) {
             System.err.println("Error fetching products: " + e.getMessage());
@@ -197,39 +411,85 @@ public class Database {
         return products;
     }
 
+    /**
+     * Saves the order and all its lines in one transaction: either everything is stored or nothing is.
+     * Each line records the product name and the price it was sold at.
+     *
+     * @return the new order's id
+     */
     public static long saveOrder(Order order) throws SQLException {
-        String sql = "INSERT INTO orders (total) VALUES (?)";
+        if (order.getItems().isEmpty()) {
+            throw new SQLException("Order has no items.");
+        }
+        String orderSql = "INSERT INTO orders (total) VALUES (?)";
+        String itemSql = """
+            INSERT INTO order_items (order_id, product_id, product_type, product_variant, quantity, price_per_unit)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """;
 
-        try (Connection conn = getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-
-            pstmt.setDouble(1, order.getTotal());
-
-            int affectedRows = pstmt.executeUpdate();
-            if (affectedRows == 0) {
-                throw new SQLException("Creating order failed, no rows affected.");
-            }
-
-            try (ResultSet generatedKeys = pstmt.getGeneratedKeys()) {
-                if (generatedKeys.next()) {
-                    long orderId = generatedKeys.getLong(1);
-                    // Save order items
-                    saveOrderItems(orderId, order.getItems());
-                    return orderId;
-                } else {
-                    throw new SQLException("Creating order failed, no ID obtained.");
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                long orderId;
+                try (PreparedStatement pstmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS)) {
+                    pstmt.setDouble(1, order.getTotal());
+                    if (pstmt.executeUpdate() != 1) {
+                        throw new SQLException("Creating order failed, no rows affected.");
+                    }
+                    try (ResultSet keys = pstmt.getGeneratedKeys()) {
+                        if (!keys.next()) {
+                            throw new SQLException("Creating order failed, no ID obtained.");
+                        }
+                        orderId = keys.getLong(1);
+                    }
                 }
+
+                try (PreparedStatement pstmt = conn.prepareStatement(itemSql)) {
+                    for (Map.Entry<Product, Integer> entry : order.getItems().entrySet()) {
+                        Product product = entry.getKey();
+                        pstmt.setLong(1, orderId);
+                        if (product.getId() > 0) {
+                            pstmt.setLong(2, product.getId());
+                        } else {
+                            pstmt.setNull(2, Types.INTEGER);
+                        }
+                        pstmt.setString(3, product.getType().name());
+                        pstmt.setString(4, product.getVariant());
+                        pstmt.setInt(5, entry.getValue());
+                        pstmt.setDouble(6, product.getPrice());
+                        if (pstmt.executeUpdate() != 1) {
+                            throw new SQLException("Saving order line for " + product + " failed, no rows affected.");
+                        }
+                    }
+                }
+
+                conn.commit();
+                return orderId;
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
             }
         }
     }
 
     public static void deleteOrder(long orderId) throws SQLException {
-        String sql = "DELETE FROM orders WHERE id = ?";
-
-        try (Connection conn = getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setLong(1, orderId);
-            pstmt.executeUpdate();
+        try (Connection conn = getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement items = conn.prepareStatement("DELETE FROM order_items WHERE order_id = ?");
+                 PreparedStatement order = conn.prepareStatement("DELETE FROM orders WHERE id = ?")) {
+                items.setLong(1, orderId);
+                items.executeUpdate();
+                order.setLong(1, orderId);
+                order.executeUpdate();
+                conn.commit();
+            } catch (SQLException | RuntimeException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
         }
     }
 
@@ -246,43 +506,18 @@ public class Database {
         }
     }
 
-    private static void saveOrderItems(long orderId, Map<Product, Integer> items) throws SQLException {
-        String sql = """
-    INSERT INTO order_items (order_id, product_id, quantity, price_per_unit)
-    SELECT ?, id, ?, price
-    FROM products
-    WHERE type = ? AND variant = ?
-    """;
-
-        try (Connection conn = getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-
-            for (Map.Entry<Product, Integer> entry : items.entrySet()) {
-                Product product = entry.getKey();
-                int quantity = entry.getValue();
-
-                pstmt.setLong(1, orderId);
-                pstmt.setInt(2, quantity);
-                pstmt.setString(3, product.getType().name());
-                pstmt.setString(4, product.getVariant());
-
-                pstmt.executeUpdate();
-            }
-        }
-    }
-
-    // Method to retrieve order history
+    // Method to retrieve order history. Uses the name stored on each line, so it doesn't matter whether
+    // the product was edited or removed since.
     public static List<Map<String, Object>> getOrderHistory() throws SQLException {
         List<Map<String, Object>> orderHistory = new ArrayList<>();
 
         String sql = """
     SELECT o.id, o.total, o.order_date,
            oi.quantity, oi.price_per_unit,
-           p.type as product_type, p.variant as product_variant
+           oi.product_type, oi.product_variant
     FROM orders o
-    JOIN order_items oi ON o.id = oi.order_id
-    JOIN products p ON oi.product_id = p.id
-    ORDER BY o.order_date DESC
+    LEFT JOIN order_items oi ON o.id = oi.order_id
+    ORDER BY o.order_date DESC, o.id DESC, oi.id
     """;
 
         try (Connection conn = getConnection();
@@ -290,15 +525,13 @@ public class Database {
              ResultSet rs = stmt.executeQuery(sql)) {
 
             long currentOrderId = -1;
-            Map<String, Object> currentOrder = null;
             List<Map<String, Object>> currentItems = null;
 
             while (rs.next()) {
                 long orderId = rs.getLong("id");
 
                 if (orderId != currentOrderId) {
-                    // Create new order entry
-                    currentOrder = new HashMap<>();
+                    Map<String, Object> currentOrder = new HashMap<>();
                     currentItems = new ArrayList<>();
                     currentOrder.put("orderId", orderId);
                     currentOrder.put("total", rs.getDouble("total"));
@@ -308,12 +541,16 @@ public class Database {
                     currentOrderId = orderId;
                 }
 
-                // Add item to current order
+                String productVariant = rs.getString("product_variant");
+                if (productVariant == null) {
+                    continue; // order without lines
+                }
                 Map<String, Object> item = new HashMap<>();
                 String productType = rs.getString("product_type");
-                String productVariant = rs.getString("product_variant");
                 // Format product display: "Type - Variant"
-                item.put("productName", productType + " - " + productVariant);
+                item.put("productName", productType == null || productType.isEmpty()
+                        ? productVariant
+                        : productType + " - " + productVariant);
                 item.put("quantity", rs.getInt("quantity"));
                 item.put("pricePerUnit", rs.getDouble("price_per_unit"));
                 currentItems.add(item);
@@ -323,25 +560,30 @@ public class Database {
         return orderHistory;
     }
 
+    /**
+     * Quantity and sales per product. Sales of a product that was renamed since are counted under its
+     * current name; lines whose product is gone are grouped by the name stored on the line. Active
+     * products with no sales are listed with zero.
+     */
     public static List<Map<String, Object>> getProductSalesStats() throws SQLException {
         String sql = """
-        SELECT 
-            p.type,
-            p.variant,
-            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) as total_quantity,
-            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity * oi.price_per_unit ELSE 0 END), 0) as total_sales
-        FROM products p
-        LEFT JOIN order_items oi ON p.id = oi.product_id
-        LEFT JOIN orders o ON oi.order_id = o.id
-        GROUP BY p.type, p.variant
-        ORDER BY 
-            CASE 
-                WHEN COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) = 0 THEN 1 
-                ELSE 0 
-            END,
-            COALESCE(SUM(CASE WHEN o.id IS NOT NULL THEN oi.quantity ELSE 0 END), 0) DESC,
-            p.type,
-            p.variant
+        SELECT MAX(type) AS type, MAX(variant) AS variant,
+               SUM(quantity) AS total_quantity, SUM(sales) AS total_sales
+        FROM (
+            SELECT CASE WHEN p.id IS NULL THEN 'n:' || oi.product_type || '|' || oi.product_variant
+                        ELSE 'p:' || p.id END AS grp,
+                   COALESCE(p.type, oi.product_type) AS type,
+                   COALESCE(p.variant, oi.product_variant) AS variant,
+                   oi.quantity AS quantity,
+                   oi.quantity * oi.price_per_unit AS sales
+            FROM order_items oi
+            JOIN orders o ON o.id = oi.order_id
+            LEFT JOIN products p ON p.id = oi.product_id
+            UNION ALL
+            SELECT 'p:' || id, type, variant, 0, 0 FROM products WHERE active = 1
+        )
+        GROUP BY grp
+        ORDER BY (SUM(quantity) = 0), SUM(quantity) DESC, MAX(type), MAX(variant)
     """;
 
         List<Map<String, Object>> stats = new ArrayList<>();
