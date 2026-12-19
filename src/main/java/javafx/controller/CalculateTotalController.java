@@ -502,6 +502,19 @@ public class CalculateTotalController {
             return;
         }
 
+        // Save before anything else. If this fails nothing was recorded: no receipt, and the cart stays
+        // as it is so the sale can be tried again
+        try {
+            Database.saveOrder(currentOrder);
+        } catch (SQLException e) {
+            e.printStackTrace();
+            showAlert("Sale not saved",
+                    "The sale could not be saved, so it was not recorded and no receipt was made.\n\n"
+                            + "Do not hand over goods as a recorded sale. Try checkout again.\n\nDetails: "
+                            + e.getMessage());
+            return;
+        }
+
         // Store the values
         this.lastCashGiven = cashGiven;
         this.lastChange = change;
@@ -512,10 +525,12 @@ public class CalculateTotalController {
                 isEPayment ? "E-payment" : "Cash",
                 Rupiah.format(cashGiven), Rupiah.format(change)));
 
-        // Show proceed to receipt confirmation
-        Alert confirmReceipt = new Alert(Alert.AlertType.CONFIRMATION);
+        // The sale is saved. Offer the receipt; declining just starts the next sale
+        ButtonType viewReceipt = new ButtonType("View receipt", ButtonBar.ButtonData.OK_DONE);
+        ButtonType newSale = new ButtonType("New sale", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert confirmReceipt = new Alert(Alert.AlertType.CONFIRMATION, "", viewReceipt, newSale);
         confirmReceipt.setTitle("Proceed to Receipt");
-        confirmReceipt.setHeaderText("Transaction Complete");
+        confirmReceipt.setHeaderText("Sale saved");
 
         VBox summary = new VBox(8);
         summary.setPadding(new Insets(8, 24, 16, 24));
@@ -533,17 +548,23 @@ public class CalculateTotalController {
                 styledLabel("Would you like to view the receipt?", "sum-label"));
         confirmReceipt.getDialogPane().setContent(summary);
 
-        confirmReceipt.showAndWait().ifPresent(response -> {
-            if (response == ButtonType.OK) {
-                try {
-                    Database.saveOrder(currentOrder);
-                    loadReceiptView(cashGiven, change, isEPayment);
-                } catch (SQLException e) {
-                    showAlert("Error", "Failed to save order: " + e.getMessage());
-                    loadReceiptView(cashGiven, change, isEPayment);
-                }
-            }
-        });
+        boolean showReceipt = confirmReceipt.showAndWait().orElse(newSale) == viewReceipt;
+        if (showReceipt) {
+            loadReceiptView(cashGiven, change, isEPayment);
+        } else {
+            startNewSale();
+        }
+    }
+
+    /** Empties the cart after a saved sale, so the same sale can't be checked out twice. */
+    private void startNewSale() {
+        currentOrder = new Order();
+        lastCashGiven = 0.0;
+        lastChange = 0.0;
+        // Keep showing the last sale's cash and change for the cashier
+        changeLabel.setText("Last sale - " + changeLabel.getText());
+        updateTotalDisplay();
+        updateCheckoutButton();
     }
 
     private HBox summaryRow(String label, String value, String valueStyle) {
