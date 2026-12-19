@@ -1,10 +1,13 @@
 name: Build Windows installer
 
 # Push a tag like v1.4.0 to build the installer and publish it as a GitHub Release.
-# "Run workflow" on the Actions tab builds it without releasing (download it from the run's Artifacts).
+# Pull requests and "Run workflow" on the Actions tab build it without releasing
+# (download it from the run's Artifacts).
 on:
   push:
     tags: ['v*']
+  pull_request:
+    branches: [master]
   workflow_dispatch:
 
 permissions:
