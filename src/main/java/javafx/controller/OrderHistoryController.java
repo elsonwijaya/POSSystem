@@ -85,18 +85,16 @@ public class OrderHistoryController {
     }
 
     private void setupColumns() {
-        orderIdColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(data.getValue().get("orderId").toString()));
+        orderIdColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("orderId")
+                + ((Boolean) data.getValue().get("voided") ? "  VOID" : "")));
 
         dateColumn.setCellValueFactory(data -> {
             Instant when = (Instant) data.getValue().get("date");
             return new SimpleStringProperty(DATE_FORMATTER.format(when.atZone(ZoneId.systemDefault())));
         });
 
-        totalColumn.setCellValueFactory(data -> {
-            String total = Rupiah.format((Long) data.getValue().get("total"));
-            return new SimpleStringProperty((Boolean) data.getValue().get("voided") ? "VOID  " + total : total);
-        });
+        totalColumn.setCellValueFactory(data ->
+                new SimpleStringProperty(Rupiah.format((Long) data.getValue().get("total"))));
 
         // Voided orders stay listed, greyed out
         orderTable.setRowFactory(table -> new TableRow<>() {
