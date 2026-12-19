@@ -19,8 +19,8 @@ public final class Rupiah {
 
     private Rupiah() {}
 
-    public static String format(double amount) {
-        return String.format(INDONESIA, "Rp %,d", (long) amount);
+    public static String format(long amount) {
+        return String.format(INDONESIA, "Rp %,d", amount);
     }
 
     /**

@@ -39,8 +39,8 @@ public class ReceiptController {
     private Button backButton;
 
     private Order order;
-    private double cashGiven;
-    private double change;
+    private long cashGiven;
+    private long change;
     private boolean isEPayment;
 
     public void setOrder(Order order) {
@@ -50,7 +50,7 @@ public class ReceiptController {
         }
     }
 
-    public void setCashDetails(double cashGiven, double change, boolean isEPayment) {
+    public void setCashDetails(long cashGiven, long change, boolean isEPayment) {
         this.cashGiven = cashGiven;
         this.change = change;
         this.isEPayment = isEPayment;

@@ -77,8 +77,8 @@ public class CalculateTotalController {
     private Label discountDescriptionLabel;
 
     private Order currentOrder;
-    private double lastCashGiven = 0.0;
-    private double lastChange = 0.0;
+    private long lastCashGiven = 0;
+    private long lastChange = 0;
     private List<Product> allProducts;
 
     public void initialize() {
@@ -320,9 +320,9 @@ public class CalculateTotalController {
     }
 
     private void updateTotalDisplay() {
-        double subtotal = currentOrder.getSubtotal();
-        double discount = currentOrder.getDiscount();
-        double finalTotal = currentOrder.getTotal();
+        long subtotal = currentOrder.getSubtotal();
+        long discount = currentOrder.getDiscount();
+        long finalTotal = currentOrder.getTotal();
 
         // Update labels
         totalLabel.setText(Rupiah.format(subtotal));
@@ -380,7 +380,7 @@ public class CalculateTotalController {
         dialog.setTitle("Payment Method");
         dialog.setHeaderText("Select payment method or enter cash amount");
 
-        double amountDue = currentOrder.getTotal();
+        long amountDue = currentOrder.getTotal();
 
         // Create a layout for the dialog content
         VBox layout = new VBox(12);
@@ -409,10 +409,10 @@ public class CalculateTotalController {
         // One-tap amounts: the exact total, then the next round sums a customer is likely to hand over
         HBox quickAmounts = new HBox(8);
         Button correctAmountBtn = new Button("Exact Amount");
-        correctAmountBtn.setOnAction(e -> cashInput.setText(String.format("%.0f", amountDue)));
+        correctAmountBtn.setOnAction(e -> cashInput.setText(String.valueOf(amountDue)));
         quickAmounts.getChildren().add(correctAmountBtn);
         LongStream.of(50_000, 100_000)
-                .map(note -> (long) Math.ceil(amountDue / note) * note)
+                .map(note -> (amountDue + note - 1) / note * note)
                 .filter(amount -> amount > amountDue)
                 .distinct()
                 .forEach(amount -> {
@@ -452,7 +452,7 @@ public class CalculateTotalController {
         ePaymentBtn.getStyleClass().add("big");
         ePaymentBtn.setMaxWidth(Double.MAX_VALUE); // Make button full width
         ePaymentBtn.setOnAction(e -> {
-            cashInput.setText(String.format("%.0f", currentOrder.getTotal()));
+            cashInput.setText(String.valueOf(amountDue));
             dialog.setResult("epayment");
             dialog.close();
         });
@@ -497,9 +497,9 @@ public class CalculateTotalController {
         });
     }
 
-    private void processCheckout(double cashGiven, boolean isEPayment) {
-        double finalTotal = currentOrder.getTotal(); // This is the discounted total
-        double change = cashGiven - finalTotal;
+    private void processCheckout(long cashGiven, boolean isEPayment) {
+        long finalTotal = currentOrder.getTotal(); // This is the discounted total
+        long change = cashGiven - finalTotal;
 
         if (change < 0) {
             showAlert("Error", "Not enough cash given!");
@@ -563,8 +563,8 @@ public class CalculateTotalController {
     /** Empties the cart after a saved sale, so the same sale can't be checked out twice. */
     private void startNewSale() {
         currentOrder = new Order();
-        lastCashGiven = 0.0;
-        lastChange = 0.0;
+        lastCashGiven = 0;
+        lastChange = 0;
         // Keep showing the last sale's cash and change for the cashier
         changeLabel.setText("Last sale - " + changeLabel.getText());
         updateTotalDisplay();
@@ -579,7 +579,7 @@ public class CalculateTotalController {
         return row;
     }
 
-    private void loadReceiptView(double cashGiven, double change, boolean isEPayment) {
+    private void loadReceiptView(long cashGiven, long change, boolean isEPayment) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/javafx/Receipt.fxml"));
             Parent root = loader.load();
