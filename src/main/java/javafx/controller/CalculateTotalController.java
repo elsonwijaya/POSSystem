@@ -433,7 +433,13 @@ public class CalculateTotalController {
                 changePreview.setText(" ");
                 return;
             }
-            double cash = Double.parseDouble(newText);
+            long cash;
+            try {
+                cash = Rupiah.parse(newText);
+            } catch (IllegalArgumentException e) {
+                changePreview.setText(e.getMessage());
+                return;
+            }
             changePreview.setText(cash < amountDue
                     ? Rupiah.format(cash) + " is not enough"
                     : "Cash " + Rupiah.format(cash) + ", change " + Rupiah.format(cash - amountDue));
@@ -483,12 +489,10 @@ public class CalculateTotalController {
                     processCheckout(currentOrder.getTotal(), true);
                 } else {
                     // Handle cash payment case
-                    String cleanValue = result.replace(",", "");
-                    double cashGiven = Double.parseDouble(cleanValue);
-                    processCheckout(cashGiven, false);
+                    processCheckout(Rupiah.parse(result), false);
                 }
-            } catch (NumberFormatException e) {
-                showAlert("Error", "Invalid input. Please enter a valid number.");
+            } catch (IllegalArgumentException e) {
+                showAlert("Error", "Cash amount: " + e.getMessage());
             }
         });
     }

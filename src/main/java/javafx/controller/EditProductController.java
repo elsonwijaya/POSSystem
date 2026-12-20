@@ -83,11 +83,13 @@ public class EditProductController {
 
     /** Shows how the typed price will be read. Informational only; saving does its own checks. */
     private static String describePrice(String text) {
-        try {
-            double price = Double.parseDouble(text.trim());
-            return Double.isFinite(price) ? "Will be saved as " + Rupiah.format(price) : "";
-        } catch (NumberFormatException e) {
+        if (text == null || text.isBlank()) {
             return "";
+        }
+        try {
+            return "Will be saved as " + Rupiah.format(Rupiah.parsePositive(text));
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
         }
     }
 
@@ -133,9 +135,15 @@ public class EditProductController {
             return;
         }
 
+        long newPrice;
         try {
-            double newPrice = Double.parseDouble(priceText);
+            newPrice = Rupiah.parsePositive(priceText);
+        } catch (IllegalArgumentException e) {
+            showAlert("Error", "Price: " + e.getMessage());
+            return;
+        }
 
+        try {
             // Update in place: same id, so sales history stays attached. Fails without changing anything
             Product updatedProduct = new Product(selectedProduct.getId(), newType, newVariant, newPrice);
             Database.updateProduct(updatedProduct);
@@ -143,8 +151,6 @@ public class EditProductController {
             statusLabel.setText("Product updated successfully!");
             loadProducts(); // Refresh the product list
             clearFields();
-        } catch (NumberFormatException e) {
-            showAlert("Error", "Price must be a number.");
         } catch (SQLException e) {
             showAlert("Error", "Error updating product: " + e.getMessage());
         }
