@@ -13,6 +13,9 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -175,6 +178,53 @@ class DatabaseTest {
         long id = sell(product("Big"), 1);
         assertEquals(300_010 - 15_001, scalar("SELECT total FROM orders WHERE id = " + id));
         assertEquals("integer", stringScalar("SELECT typeof(total) FROM orders WHERE id = " + id));
+    }
+
+    @Test
+    void legacyOrderTimesAreReadAsUtc() throws SQLException {
+        createLegacyV0Database();
+        Database.initializeAt(dbFile);
+
+        assertEquals("2026-01-01T10:00:00Z", stringScalar("SELECT order_date FROM orders WHERE id = 1"));
+        Map<String, Object> order1 = Database.getOrderHistory().stream()
+                .filter(o -> (long) o.get("orderId") == 1).findFirst().orElseThrow();
+        Instant when = (Instant) order1.get("date");
+        assertEquals(Instant.parse("2026-01-01T10:00:00Z"), when);
+        // 10:00 UTC is 17:00 the same day in Jakarta
+        assertEquals("2026-01-01T17:00", when.atZone(ZoneId.of("Asia/Jakarta")).toLocalDateTime().toString());
+    }
+
+    @Test
+    void earlyMorningSaleBelongsToTheLocalDay() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        // 06:30 in Jakarta on 2 January is 23:30 UTC on 1 January
+        Instant sale = Instant.parse("2026-01-01T23:30:00Z");
+        Order order = new Order();
+        order.addItem(product("Matcha"), 1);
+        Database.saveOrder(order, sale);
+
+        assertEquals("2026-01-01T23:30:00Z", stringScalar("SELECT order_date FROM orders"));
+        Instant stored = (Instant) Database.getOrderHistory().get(0).get("date");
+        assertEquals(LocalDate.of(2026, 1, 2), stored.atZone(ZoneId.of("Asia/Jakarta")).toLocalDate());
+    }
+
+    @Test
+    void numericLegacyTimesAreConverted() throws SQLException {
+        createLegacyV0Database();
+        exec("INSERT INTO orders (id, total, order_date) VALUES (7, 1000, 1767261600000)"); // ms, 2026-01-01T10:00Z
+        Database.initializeAt(dbFile);
+        assertEquals("2026-01-01T10:00:00Z", stringScalar("SELECT order_date FROM orders WHERE id = 7"));
+    }
+
+    @Test
+    void unreadableOrderTimeStopsMigrationWithoutChanges() throws SQLException {
+        createLegacyV0Database();
+        exec("INSERT INTO orders (id, total, order_date) VALUES (8, 1000, 'yesterday')");
+        SQLException e = assertThrows(SQLException.class, () -> Database.initializeAt(dbFile));
+        assertTrue(e.getMessage().contains("#8"), e.getMessage());
+        assertEquals(0, scalar("PRAGMA user_version"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM orders WHERE order_date = 'yesterday'"));
     }
 
     @Test
