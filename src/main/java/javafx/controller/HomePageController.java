@@ -6,6 +6,7 @@ import javafx.stage.Stage;
 import javafx.scene.Scene;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
+import javafx.utils.AppLog;
 
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_HEIGHT;
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_WIDTH;
@@ -52,8 +53,7 @@ public class HomePageController {
             stage.setTitle(title);
             stage.show();
         } catch (Exception e) {
-            e.printStackTrace();
-            System.out.println("Failed to load " + title + ": " + e.getMessage());
+            AppLog.showError("Error", "Could not open " + title + ": " + e.getMessage(), e);
         }
     }
 }

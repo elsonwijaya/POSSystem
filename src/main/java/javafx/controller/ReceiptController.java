@@ -12,6 +12,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 import javafx.model.PaymentMethod;
+import javafx.utils.AppLog;
 import javafx.utils.ReceiptPrinting;
 import javafx.utils.Rupiah;
 
@@ -86,7 +87,7 @@ public class ReceiptController {
             showSuccess("Receipt printed successfully and PDF copy saved!");
             handleBack();
         } catch (Exception e) {
-            showError("Error printing receipt: " + e.getMessage());
+            AppLog.showError("Print failed", "Error printing receipt: " + e.getMessage(), e);
         }
     }
 

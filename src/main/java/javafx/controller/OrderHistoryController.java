@@ -14,6 +14,7 @@ import javafx.beans.property.SimpleStringProperty;
 import javafx.model.PaymentMethod;
 import javafx.model.ProductType;
 import javafx.model.Receipt;
+import javafx.utils.AppLog;
 import javafx.utils.ReceiptPrinting;
 import javafx.utils.Rupiah;
 
@@ -158,7 +159,7 @@ public class OrderHistoryController {
             allOrders = Database.getOrderHistory(); 
             orderTable.setItems(FXCollections.observableArrayList(allOrders));
         } catch (Exception e) {
-            showAlert("Error", "Failed to load order history: " + e.getMessage());
+            AppLog.showError("Error", "Failed to load order history: " + e.getMessage(), e);
         }
     }
 
@@ -219,7 +220,7 @@ public class OrderHistoryController {
             done.setTitle("Reprinted");
             done.showAndWait();
         } catch (Exception e) {
-            showAlert("Error", "Could not reprint order #" + orderId + ": " + e.getMessage());
+            AppLog.showError("Print failed", "Could not reprint order #" + orderId + ": " + e.getMessage(), e);
         }
     }
 
@@ -306,7 +307,7 @@ public class OrderHistoryController {
 
             dialog.showAndWait();
         } catch (Exception e) {
-            showAlert("Error", "Failed to load product statistics: " + e.getMessage());
+            AppLog.showError("Error", "Failed to load product statistics: " + e.getMessage(), e);
         }
     }
 

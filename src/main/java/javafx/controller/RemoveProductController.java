@@ -12,6 +12,7 @@ import javafx.scene.Scene;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import javafx.model.Product;
+import javafx.utils.AppLog;
 import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
@@ -56,9 +57,12 @@ public class RemoveProductController {
     }
 
     private void loadProducts() {
-        List<Product> products = Database.getAllProducts();
         productComboBox.getItems().clear();
-        productComboBox.getItems().addAll(products);
+        try {
+            productComboBox.getItems().addAll(Database.getAllProducts());
+        } catch (SQLException e) {
+            AppLog.showError("Products not loaded", "The product list could not be loaded.\n\n" + e.getMessage(), e);
+        }
     }
 
     @FXML
@@ -98,7 +102,6 @@ public class RemoveProductController {
             stage.setTitle("POS");
             stage.show();
         } catch (Exception e) {
-            e.printStackTrace();
             showAlert("Error", "Error loading POS screen: " + e.getMessage());
         }
     }

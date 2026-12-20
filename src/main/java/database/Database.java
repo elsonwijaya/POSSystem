@@ -21,10 +21,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
 // Handles all database operations and initialisation
 public class Database {
+    private static final Logger LOG = Logger.getLogger(Database.class.getName());
     private static Connection connection;
     private static String databaseUrl;
 
@@ -36,8 +39,7 @@ public class Database {
             connection = getConnection();
             setup();
         } catch (Exception e) {
-            System.err.println("Critical error during database initialization:");
-            e.printStackTrace();
+            LOG.log(Level.SEVERE, "Database initialization failed", e);
             throw new SQLException("Failed to initialize database: " + e.getMessage(), e);
         }
     }
@@ -47,40 +49,40 @@ public class Database {
             // Define AppData path
             String appDataPath = System.getenv("APPDATA") + File.separator + "POSSystem";
             File appDataDir = new File(appDataPath);
-            System.out.println("AppData directory exists: " + appDataDir.exists());
-            System.out.println("AppData directory is writable: " + appDataDir.canWrite());
+            LOG.info("AppData directory exists: " + appDataDir.exists());
+            LOG.info("AppData directory is writable: " + appDataDir.canWrite());
             Path dbDirectory = Paths.get(appDataPath);
             Path dbPath = dbDirectory.resolve("app_database.db");
 
-            System.out.println("Setting up database...");
-            System.out.println("AppData path: " + appDataPath);
-            System.out.println("Database path: " + dbPath);
-            System.out.println("Full database path: " + dbPath.toAbsolutePath().toString());
+            LOG.info("Setting up database...");
+            LOG.info("AppData path: " + appDataPath);
+            LOG.info("Database path: " + dbPath);
+            LOG.info("Full database path: " + dbPath.toAbsolutePath().toString());
 
             // Create directory if it doesn't exist
             if (!Files.exists(dbDirectory)) {
-                System.out.println("Creating database directory...");
+                LOG.info("Creating database directory...");
                 Files.createDirectories(dbDirectory);
             }
 
             // Check if database exists in AppData
             if (!Files.exists(dbPath)) {
-                System.out.println("Database not found in AppData, copying from resources...");
+                LOG.info("Database not found in AppData, copying from resources...");
 
                 // Copy from resources if it doesn't exist
                 try (InputStream is = Database.class.getResourceAsStream("/db/app_database.db")) {
                     if (is != null) {
                         Files.copy(is, dbPath, StandardCopyOption.REPLACE_EXISTING);
-                        System.out.println("Database copied successfully to: " + dbPath);
+                        LOG.info("Database copied successfully to: " + dbPath);
                     } else {
-                        System.out.println("No template database found in resources, creating new one...");
+                        LOG.info("No template database found in resources, creating new one...");
                         // Create an empty database file
                         Files.createFile(dbPath);
                         // Set the database URL and initialize it
                         databaseUrl = "jdbc:sqlite:" + dbPath.toString();
                         Connection conn = getConnection();
                         setup();  // This will create all necessary tables
-                        System.out.println("Created and initialized new database file at: " + dbPath);
+                        LOG.info("Created and initialized new database file at: " + dbPath);
                         return; // Exit after creating new database
                     }
                 }
@@ -88,11 +90,10 @@ public class Database {
 
             // Set the database URL to the AppData location
             databaseUrl = "jdbc:sqlite:" + dbPath.toString();
-            System.out.println("Database URL set to: " + databaseUrl);
+            LOG.info("Database URL set to: " + databaseUrl);
 
         } catch (Exception e) {
-            System.err.println("Error setting up database path: " + e.getMessage());
-            e.printStackTrace();
+            LOG.log(Level.SEVERE, "Error setting up database path", e);
             throw e; // Rethrow to handle in initialize()
         }
     }
@@ -121,7 +122,7 @@ public class Database {
     public static void setup() throws SQLException {
         try (Connection conn = getConnection()) {
             migrate(conn);
-            System.out.println("Database setup complete. Schema version " + SCHEMA_VERSION + ".");
+            LOG.info("Database setup complete. Schema version " + SCHEMA_VERSION + ".");
         } catch (SQLException e) {
             throw new SQLException("Error during database setup: " + e.getMessage(), e);
         }
@@ -270,7 +271,7 @@ public class Database {
             }
             st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
             conn.commit();
-            System.out.println("Database migrated from schema " + version + " to " + SCHEMA_VERSION);
+            LOG.info("Database migrated from schema " + version + " to " + SCHEMA_VERSION);
         } catch (SQLException | RuntimeException e) {
             conn.rollback();
             throw e;
@@ -557,12 +558,15 @@ public class Database {
             pstmt.setLong(1, product.getId());
             return pstmt.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println("Error removing product: " + e.getMessage());
             throw new SQLException("Failed to remove product: " + e.getMessage(), e);
         }
     }
 
-    public static List<Product> getAllProducts() {
+    /**
+     * All active products. Throws instead of returning an empty list on failure, so the till never shows
+     * "no products" when the database is actually unreadable.
+     */
+    public static List<Product> getAllProducts() throws SQLException {
         List<Product> products = new ArrayList<>();
         String sql = "SELECT id, type, variant, price FROM products WHERE active = 1 ORDER BY type, variant";
 
@@ -571,11 +575,17 @@ public class Database {
              ResultSet rs = stmt.executeQuery(sql)) {
 
             while (rs.next()) {
-                ProductType type = ProductType.valueOf(rs.getString("type"));
+                ProductType type;
+                try {
+                    type = ProductType.valueOf(rs.getString("type"));
+                } catch (IllegalArgumentException | NullPointerException e) {
+                    LOG.warning("Skipping product " + rs.getLong("id") + " with unknown type " + rs.getString("type"));
+                    continue;
+                }
                 products.add(new Product(rs.getLong("id"), type, rs.getString("variant"), rs.getLong("price")));
             }
         } catch (SQLException e) {
-            System.err.println("Error fetching products: " + e.getMessage());
+            throw new SQLException("Could not load products: " + e.getMessage(), e);
         }
         return products;
     }
@@ -911,7 +921,7 @@ public class Database {
             try {
                 Files.copy(f.toPath(), receiptDir.toPath().resolve(f.getName()), StandardCopyOption.COPY_ATTRIBUTES);
             } catch (IOException e) {
-                System.err.println("Could not copy old receipt " + f + ": " + e.getMessage());
+                LOG.warning("Could not copy old receipt " + f + ": " + e.getMessage());
             }
         }
     }

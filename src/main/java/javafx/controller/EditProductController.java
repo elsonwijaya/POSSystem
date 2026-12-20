@@ -9,6 +9,7 @@ import javafx.scene.control.*;
 import javafx.stage.Stage;
 import javafx.model.Product;
 import javafx.model.ProductType;
+import javafx.utils.AppLog;
 import javafx.utils.Rupiah;
 import javafx.util.StringConverter;
 
@@ -94,9 +95,12 @@ public class EditProductController {
     }
 
     private void loadProducts() {
-        List<Product> products = Database.getAllProducts();
         productComboBox.getItems().clear();
-        productComboBox.getItems().addAll(products);
+        try {
+            productComboBox.getItems().addAll(Database.getAllProducts());
+        } catch (SQLException e) {
+            AppLog.showError("Products not loaded", "The product list could not be loaded.\n\n" + e.getMessage(), e);
+        }
     }
 
     private void setupProductSelectionListener() {

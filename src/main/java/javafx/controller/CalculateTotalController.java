@@ -26,6 +26,7 @@ import javafx.model.Payment;
 import javafx.model.PaymentMethod;
 import javafx.model.Product;
 import javafx.model.Receipt;
+import javafx.utils.AppLog;
 import javafx.utils.Rupiah;
 
 import java.io.IOException;
@@ -84,6 +85,7 @@ public class CalculateTotalController {
     private long lastCashGiven = 0;
     private long lastChange = 0;
     private List<Product> allProducts;
+    private boolean productsLoadFailed;
 
     public void initialize() {
         currentOrder = new Order();
@@ -133,7 +135,9 @@ public class CalculateTotalController {
                 .sorted(Comparator.comparing(Product::getType))
                 .forEach(product -> productTiles.getChildren().add(createTile(product)));
         if (productTiles.getChildren().isEmpty()) {
-            Label empty = new Label("No products yet. Add some from the home screen.");
+            Label empty = new Label(productsLoadFailed
+                    ? "Products could not be loaded. Go back and try again; see the log folder for details."
+                    : "No products yet. Add some from the home screen.");
             empty.getStyleClass().add("hint");
             productTiles.getChildren().add(empty);
         }
@@ -230,7 +234,15 @@ public class CalculateTotalController {
     }
 
     private void loadProducts() {
-        allProducts = Database.getAllProducts();
+        try {
+            allProducts = Database.getAllProducts();
+            productsLoadFailed = false;
+        } catch (SQLException e) {
+            allProducts = new ArrayList<>();
+            productsLoadFailed = true;
+            AppLog.showError("Products not loaded",
+                    "The product list could not be loaded, so nothing can be sold right now.\n\n" + e.getMessage(), e);
+        }
 
         // Populate type ComboBox
         Set<ProductType> types = allProducts.stream()
@@ -515,7 +527,7 @@ public class CalculateTotalController {
             long orderId = Database.saveOrder(currentOrder, payment, now);
             receipt = Receipt.forSale(orderId, now, currentOrder, payment);
         } catch (SQLException e) {
-            e.printStackTrace();
+            AppLog.logger(getClass()).log(java.util.logging.Level.SEVERE, "Sale not saved", e);
             showAlert("Sale not saved",
                     "The sale could not be saved, so it was not recorded and no receipt was made.\n\n"
                             + "Do not hand over goods as a recorded sale. Try checkout again.\n\nDetails: "
@@ -596,8 +608,7 @@ public class CalculateTotalController {
             stage.setTitle("Receipt");
             stage.show();
         } catch (Exception e) {
-            e.printStackTrace();
-            showAlert("Error", "Error loading receipt: " + e.getMessage());
+            AppLog.showError("Error", "Error loading receipt: " + e.getMessage(), e);
         }
     }
 
@@ -613,7 +624,6 @@ public class CalculateTotalController {
             stage.setTitle("POS");
             stage.show();
         } catch (Exception e) {
-            e.printStackTrace();
             showAlert("Error", "Error loading POS screen: " + e.getMessage());
         }
     }
