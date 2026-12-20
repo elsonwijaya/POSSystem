@@ -22,10 +22,14 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import database.Database;
 import javafx.model.Order;
+import javafx.model.Payment;
+import javafx.model.PaymentMethod;
 import javafx.model.Product;
+import javafx.model.Receipt;
 import javafx.utils.Rupiah;
 
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Locale;
@@ -486,30 +490,30 @@ public class CalculateTotalController {
             try {
                 if ("epayment".equals(result)) {
                     // Handle E-Payment case
-                    processCheckout(currentOrder.getTotal(), true);
+                    processCheckout(Payment.ePayment(currentOrder.getTotal()));
                 } else {
                     // Handle cash payment case
-                    processCheckout(Rupiah.parse(result), false);
+                    processCheckout(Payment.cash(Rupiah.parse(result), currentOrder.getTotal()));
                 }
             } catch (IllegalArgumentException e) {
-                showAlert("Error", "Cash amount: " + e.getMessage());
+                showAlert("Error", e.getMessage());
             }
         });
     }
 
-    private void processCheckout(long cashGiven, boolean isEPayment) {
+    private void processCheckout(Payment payment) {
         long finalTotal = currentOrder.getTotal(); // This is the discounted total
-        long change = cashGiven - finalTotal;
-
-        if (change < 0) {
-            showAlert("Error", "Not enough cash given!");
-            return;
-        }
+        long cashGiven = payment.received();
+        long change = payment.change();
+        boolean isEPayment = payment.method() == PaymentMethod.E_PAYMENT;
 
         // Save before anything else. If this fails nothing was recorded: no receipt, and the cart stays
         // as it is so the sale can be tried again
+        Receipt receipt;
         try {
-            Database.saveOrder(currentOrder);
+            Instant now = Instant.now();
+            long orderId = Database.saveOrder(currentOrder, payment, now);
+            receipt = Receipt.forSale(orderId, now, currentOrder, payment);
         } catch (SQLException e) {
             e.printStackTrace();
             showAlert("Sale not saved",
@@ -534,7 +538,7 @@ public class CalculateTotalController {
         ButtonType newSale = new ButtonType("New sale", ButtonBar.ButtonData.CANCEL_CLOSE);
         Alert confirmReceipt = new Alert(Alert.AlertType.CONFIRMATION, "", viewReceipt, newSale);
         confirmReceipt.setTitle("Proceed to Receipt");
-        confirmReceipt.setHeaderText("Sale saved");
+        confirmReceipt.setHeaderText("Sale saved as order #" + receipt.getOrderId());
 
         VBox summary = new VBox(8);
         summary.setPadding(new Insets(8, 24, 16, 24));
@@ -554,7 +558,7 @@ public class CalculateTotalController {
 
         boolean showReceipt = confirmReceipt.showAndWait().orElse(newSale) == viewReceipt;
         if (showReceipt) {
-            loadReceiptView(cashGiven, change, isEPayment);
+            loadReceiptView(receipt);
         } else {
             startNewSale();
         }
@@ -579,13 +583,12 @@ public class CalculateTotalController {
         return row;
     }
 
-    private void loadReceiptView(long cashGiven, long change, boolean isEPayment) {
+    private void loadReceiptView(Receipt receipt) {
         try {
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/javafx/Receipt.fxml"));
             Parent root = loader.load();
             ReceiptController receiptController = loader.getController();
-            receiptController.setOrder(currentOrder);
-            receiptController.setCashDetails(cashGiven, change, isEPayment);
+            receiptController.setReceipt(receipt);
 
             Stage stage = (Stage) backButton.getScene().getWindow();
             Scene scene = new Scene(root, DEFAULT_WINDOW_WIDTH, DEFAULT_WINDOW_HEIGHT);

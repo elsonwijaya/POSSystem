@@ -1,6 +1,9 @@
 package database;
 
 import javafx.model.Order;
+import javafx.model.Payment;
+import javafx.model.PaymentMethod;
+import javafx.model.Receipt;
 import javafx.model.Product;
 import javafx.model.ProductType;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,7 +69,7 @@ class DatabaseTest {
     private long sell(Product p, int qty) throws SQLException {
         Order order = new Order();
         order.addItem(p, qty);
-        return Database.saveOrder(order);
+        return Database.saveOrder(order, Payment.ePayment(order.getTotal()));
     }
 
     @SuppressWarnings("unchecked")
@@ -202,7 +205,7 @@ class DatabaseTest {
         Instant sale = Instant.parse("2026-01-01T23:30:00Z");
         Order order = new Order();
         order.addItem(product("Matcha"), 1);
-        Database.saveOrder(order, sale);
+        Database.saveOrder(order, Payment.ePayment(order.getTotal()), sale);
 
         assertEquals("2026-01-01T23:30:00Z", stringScalar("SELECT order_date FROM orders"));
         Instant stored = (Instant) Database.getOrderHistory().get(0).get("date");
@@ -225,6 +228,27 @@ class DatabaseTest {
         assertTrue(e.getMessage().contains("#8"), e.getMessage());
         assertEquals(0, scalar("PRAGMA user_version"));
         assertEquals(1, scalar("SELECT COUNT(*) FROM orders WHERE order_date = 'yesterday'"));
+    }
+
+    @Test
+    void legacyOrdersGetSubtotalAndDiscountButNoPayment() throws SQLException {
+        createLegacyV0Database();
+        // 20 x 15.000 = 300.000 with the 5% discount: total 285.000
+        exec("INSERT INTO orders (id, total, order_date) VALUES (5, 285000, '2026-01-04 10:00:00')",
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (5, 1, 20, 15000)");
+        Database.initializeAt(dbFile);
+
+        assertEquals(300000, scalar("SELECT subtotal FROM orders WHERE id = 5"));
+        assertEquals(15000, scalar("SELECT discount FROM orders WHERE id = 5"));
+        assertEquals(5, scalar("SELECT discount_percent FROM orders WHERE id = 5"));
+        assertEquals(52000, scalar("SELECT subtotal FROM orders WHERE id = 1"));
+        assertEquals(0, scalar("SELECT discount FROM orders WHERE id = 1"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM orders WHERE payment_method IS NOT NULL"));
+
+        Receipt receipt = Database.getReceipt(5).orElseThrow();
+        assertNull(receipt.getPaymentMethod());
+        assertEquals(285000, receipt.getTotal());
+        assertEquals(15000, receipt.getDiscount());
     }
 
     @Test
@@ -326,7 +350,7 @@ class DatabaseTest {
         order.addItem(product("Matcha"), 2);
         order.addItem(product("Lemon"), 1);
 
-        long id = Database.saveOrder(order);
+        long id = Database.saveOrder(order, Payment.cash(100_000, order.getTotal()));
 
         assertEquals(1, scalar("SELECT COUNT(*) FROM orders WHERE id = " + id));
         assertEquals(2, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + id));
@@ -341,7 +365,7 @@ class DatabaseTest {
         // Points at a product that doesn't exist, so the foreign key rejects the line
         order.addItem(new Product(999, ProductType.TART, "Ghost", 1000), 1);
 
-        assertThrows(SQLException.class, () -> Database.saveOrder(order));
+        assertThrows(SQLException.class, () -> Database.saveOrder(order, Payment.ePayment(order.getTotal())));
 
         assertEquals(0, scalar("SELECT COUNT(*) FROM orders"));
         assertEquals(0, scalar("SELECT COUNT(*) FROM order_items"));
@@ -354,7 +378,7 @@ class DatabaseTest {
     @Test
     void emptyOrderIsRejected() throws SQLException {
         Database.initializeAt(dbFile);
-        assertThrows(SQLException.class, () -> Database.saveOrder(new Order()));
+        assertThrows(SQLException.class, () -> Database.saveOrder(new Order(), Payment.ePayment(0)));
         assertEquals(0, scalar("SELECT COUNT(*) FROM orders"));
     }
 
@@ -370,5 +394,84 @@ class DatabaseTest {
         assertEquals(0, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + gone));
         assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + keep));
         assertEquals(1, Database.getOrderHistory().size());
+    }
+
+    // ---- payment details and receipts ----
+
+    private Order bigOrder() throws SQLException {
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 100_000));
+        Database.addProduct(new Product(ProductType.TART, "Lemon", 50_000));
+        Order order = new Order();
+        order.addItem(product("Matcha"), 2);  // 200.000
+        order.addItem(product("Lemon"), 2);   // 100.000 -> subtotal 300.000, 5% off, total 285.000
+        return order;
+    }
+
+    @Test
+    void cashPaymentIsSavedWithTheOrder() throws SQLException {
+        Database.initializeAt(dbFile);
+        Order order = bigOrder();
+        long id = Database.saveOrder(order, Payment.cash(300_000, order.getTotal()));
+
+        assertEquals("CASH", stringScalar("SELECT payment_method FROM orders WHERE id = " + id));
+        assertEquals(300_000, scalar("SELECT cash_received FROM orders WHERE id = " + id));
+        assertEquals(15_000, scalar("SELECT change_given FROM orders WHERE id = " + id));
+        assertEquals(300_000, scalar("SELECT subtotal FROM orders WHERE id = " + id));
+        assertEquals(15_000, scalar("SELECT discount FROM orders WHERE id = " + id));
+        assertEquals(5, scalar("SELECT discount_percent FROM orders WHERE id = " + id));
+        assertEquals(285_000, scalar("SELECT total FROM orders WHERE id = " + id));
+
+        Map<String, Object> saved = Database.getOrderHistory().get(0);
+        assertEquals(PaymentMethod.CASH, saved.get("paymentMethod"));
+        assertEquals(300_000L, saved.get("cashReceived"));
+        assertEquals(15_000L, saved.get("change"));
+    }
+
+    @Test
+    void paymentThatDoesNotMatchTheTotalIsRejected() throws SQLException {
+        Database.initializeAt(dbFile);
+        Order order = bigOrder();
+        assertThrows(SQLException.class, () ->
+                Database.saveOrder(order, new Payment(PaymentMethod.CASH, 300_000, 0)));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM orders"));
+    }
+
+    @Test
+    void reprintedReceiptMatchesTheSale() throws SQLException {
+        Database.initializeAt(dbFile);
+        Order order = bigOrder();
+        Payment payment = Payment.cash(290_000, order.getTotal());
+        Instant when = Instant.parse("2026-06-01T03:00:00Z");
+        long id = Database.saveOrder(order, payment, when);
+
+        Receipt atSale = Receipt.forSale(id, when, order, payment);
+        Receipt reprint = Database.getReceipt(id).orElseThrow();
+
+        assertEquals(atSale.getOrderId(), reprint.getOrderId());
+        assertEquals(atSale.getOrderTime(), reprint.getOrderTime());
+        assertEquals(atSale.getLines(), reprint.getLines());
+        assertEquals(atSale.getSubtotal(), reprint.getSubtotal());
+        assertEquals(atSale.getDiscount(), reprint.getDiscount());
+        assertEquals(atSale.getDiscountPercent(), reprint.getDiscountPercent());
+        assertEquals(atSale.getTotal(), reprint.getTotal());
+        assertEquals(PaymentMethod.CASH, reprint.getPaymentMethod());
+        assertEquals(290_000L, reprint.getAmountReceived());
+        assertEquals(5_000L, reprint.getChange());
+        assertTrue(Database.getReceipt(id + 1).isEmpty());
+    }
+
+    @Test
+    void productStatsAreNetOfOrderDiscount() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.saveOrder(bigOrder(), Payment.ePayment(285_000));
+
+        Map<String, Long> totals = new java.util.HashMap<>();
+        for (Map<String, Object> stat : Database.getProductSalesStats()) {
+            totals.put((String) stat.get("variant"), (Long) stat.get("total"));
+        }
+        // 5% off each line: 200.000 -> 190.000, 100.000 -> 95.000
+        assertEquals(190_000L, totals.get("Matcha"));
+        assertEquals(95_000L, totals.get("Lemon"));
+        assertEquals(Database.getTotalSales(), totals.values().stream().mapToLong(Long::longValue).sum());
     }
 }

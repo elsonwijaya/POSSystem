@@ -62,12 +62,17 @@
                                     <TableColumn fx:id="priceColumn" text="Price" minWidth="112" prefWidth="115" maxWidth="150" styleClass="number" />
                                 </columns>
                             </TableView>
+                            <Label fx:id="paymentDetails" styleClass="hint" wrapText="true" minHeight="-Infinity" />
                         </VBox>
                     </StackPane>
-                    <Button fx:id="deleteButton" text="Delete Order" onAction="#handleDeleteOrder"
-                            styleClass="danger-soft" maxWidth="Infinity">
-                        <graphic><Region styleClass="icon, icon-trash" style="-fx-background-color: -danger;" /></graphic>
-                    </Button>
+                    <HBox spacing="10">
+                        <Button fx:id="reprintButton" text="Reprint Receipt" onAction="#handleReprint"
+                                maxWidth="Infinity" HBox.hgrow="ALWAYS" disable="true" />
+                        <Button fx:id="deleteButton" text="Delete Order" onAction="#handleDeleteOrder"
+                                styleClass="danger-soft" maxWidth="Infinity" HBox.hgrow="ALWAYS">
+                            <graphic><Region styleClass="icon, icon-trash" style="-fx-background-color: -danger;" /></graphic>
+                        </Button>
+                    </HBox>
                 </VBox>
             </HBox>
         </VBox>

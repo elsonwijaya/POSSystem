@@ -1,6 +1,5 @@
 package javafx.controller;
 
-import database.Database;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.model.Receipt;
@@ -12,14 +11,11 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
-import javafx.model.Order;
-import javafx.model.Product;
+import javafx.model.PaymentMethod;
+import javafx.utils.ReceiptPrinting;
 import javafx.utils.Rupiah;
-import javafx.utils.ThermalPrinter;
 
-import java.io.File;
-import java.util.Comparator;
-import java.util.Map;
+import java.time.format.DateTimeFormatter;
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_HEIGHT;
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_WIDTH;
 
@@ -38,65 +34,45 @@ public class ReceiptController {
     @FXML
     private Button backButton;
 
-    private Order order;
-    private long cashGiven;
-    private long change;
-    private boolean isEPayment;
+    private Receipt receipt;
 
-    public void setOrder(Order order) {
-        this.order = order;
-        if (order != null) {
-            generateAndUpdateReceipt();
-        }
-    }
-
-    public void setCashDetails(long cashGiven, long change, boolean isEPayment) {
-        this.cashGiven = cashGiven;
-        this.change = change;
-        this.isEPayment = isEPayment;
-        generateAndUpdateReceipt();
-    }
-
-    private void generateAndUpdateReceipt() {
-        if (order == null) return;
-
-        Receipt receipt = new Receipt(order, cashGiven, change, isEPayment);
+    /** Shows the receipt of a saved order. */
+    public void setReceipt(Receipt receipt) {
+        this.receipt = receipt;
         shopLabel.setText(receipt.getBusinessName());
-        sloganLabel.setText(receipt.getSlogan());
+        sloganLabel.setText(receipt.getSlogan() + "\nOrder #" + receipt.getOrderId() + "  \u00b7  "
+                + receipt.getLocalDateTime().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")));
 
         itemsBox.getChildren().clear();
-        order.getItems().entrySet().stream()
-                .sorted(Comparator
-                        .comparing((Map.Entry<Product, Integer> entry) -> entry.getKey().getType())
-                        .thenComparing(entry -> entry.getKey().getVariant(), String.CASE_INSENSITIVE_ORDER))
-                .forEach(entry -> itemsBox.getChildren().add(createItemRow(entry.getKey(), entry.getValue())));
+        receipt.getLines().forEach(line -> itemsBox.getChildren().add(createItemRow(line)));
 
-        subtotalLabel.setText(Rupiah.format(order.getSubtotal()));
+        subtotalLabel.setText(Rupiah.format(receipt.getSubtotal()));
 
-        boolean hasDiscount = order.getDiscount() > 0;
+        boolean hasDiscount = receipt.getDiscount() > 0;
         discountRow.setVisible(hasDiscount);
         discountRow.setManaged(hasDiscount);
-        discountNameLabel.setText(order.getDiscountDescription());
-        discountLabel.setText("-" + Rupiah.format(order.getDiscount()));
+        discountNameLabel.setText(receipt.getDiscountDescription());
+        discountLabel.setText("-" + Rupiah.format(receipt.getDiscount()));
 
-        totalLabel.setText(Rupiah.format(order.getTotal()));
-        paymentNameLabel.setText(isEPayment ? "E-payment" : "Cash");
-        paymentLabel.setText(Rupiah.format(cashGiven));
-        changeLabel.setText(Rupiah.format(change));
+        totalLabel.setText(Rupiah.format(receipt.getTotal()));
+        PaymentMethod method = receipt.getPaymentMethod();
+        paymentNameLabel.setText(method == null ? "Payment" : method.getDisplayName());
+        paymentLabel.setText(method == null ? "not recorded" : Rupiah.format(receipt.getAmountReceived()));
+        changeLabel.setText(method == null ? "-" : Rupiah.format(receipt.getChange()));
     }
 
-    private HBox createItemRow(Product product, int quantity) {
-        Label name = new Label(product.getType().getDisplayName() + " - " + product.getVariant());
+    private HBox createItemRow(Receipt.Line line) {
+        Label name = new Label(line.name());
         name.getStyleClass().add("receipt-item");
         name.setWrapText(true);
 
-        Label detail = new Label(quantity + " x " + Rupiah.format(product.getPrice()));
+        Label detail = new Label(line.quantity() + " x " + Rupiah.format(line.unitPrice()));
         detail.getStyleClass().add("receipt-detail");
 
         VBox description = new VBox(2, name, detail);
         HBox.setHgrow(description, Priority.ALWAYS);
 
-        Label lineTotal = new Label(Rupiah.format(product.getPrice() * quantity));
+        Label lineTotal = new Label(Rupiah.format(line.total()));
         lineTotal.getStyleClass().add("receipt-amount");
         lineTotal.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -106,23 +82,7 @@ public class ReceiptController {
     @FXML
     public void handlePrint() {
         try {
-            Receipt receipt = new Receipt(order, cashGiven, change, isEPayment);
-            ThermalPrinter printer = new ThermalPrinter(receipt);
-
-            // Save PDF copy
-            String fileName = Database.generateReceiptFileName("thermal");
-            String receiptPath = Database.getAppDirectory();
-            File receiptDir = new File(receiptPath);
-            if (!receiptDir.exists()) {
-                receiptDir.mkdirs();
-            }
-
-            String fullPath = receiptPath + File.separator + fileName;
-            printer.printReceipt(receipt, fullPath);
-
-            // Print to thermal printer
-            printer.printToThermalPrinter();
-
+            ReceiptPrinting.print(receipt);
             showSuccess("Receipt printed successfully and PDF copy saved!");
             handleBack();
         } catch (Exception e) {

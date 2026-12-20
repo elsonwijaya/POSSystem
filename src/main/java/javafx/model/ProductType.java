@@ -14,4 +14,12 @@ public enum ProductType {
     public String getDisplayName() {
         return displayName;
     }
+
+    /** Display name for a type as stored in the database, e.g. "CUBE_CAKE"; unknown names are shown as is. */
+    public static String displayNameOf(String stored) {
+        for (ProductType type : values()) {
+            if (type.name().equals(stored)) return type.getDisplayName();
+        }
+        return stored == null ? "" : stored;
+    }
 }

@@ -10,7 +10,10 @@ import javafx.scene.Parent;
 import database.Database;
 import javafx.collections.FXCollections;
 import javafx.beans.property.SimpleStringProperty;
+import javafx.model.PaymentMethod;
 import javafx.model.ProductType;
+import javafx.model.Receipt;
+import javafx.utils.ReceiptPrinting;
 import javafx.utils.Rupiah;
 
 import java.sql.SQLException;
@@ -21,6 +24,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static javafx.utils.SceneUtil.DEFAULT_WINDOW_HEIGHT;
@@ -43,6 +47,8 @@ public class OrderHistoryController {
 
     @FXML private Button backButton;
     @FXML private Button deleteButton;
+    @FXML private Button reprintButton;
+    @FXML private Label paymentDetails;
 
     @FXML
     private Label totalLabel;
@@ -64,6 +70,7 @@ public class OrderHistoryController {
 
         orderTable.getSelectionModel().selectedItemProperty().addListener(
                 (obs, oldSelection, newSelection) -> {
+                    reprintButton.setDisable(newSelection == null);
                     if (newSelection != null) {
                         showOrderDetails(newSelection);
                     } else {
@@ -102,10 +109,7 @@ public class OrderHistoryController {
     }
 
     private static String typeDisplayName(String rawType) {
-        for (ProductType type : ProductType.values()) {
-            if (type.name().equals(rawType)) return type.getDisplayName();
-        }
-        return rawType;
+        return ProductType.displayNameOf(rawType);
     }
 
     @FXML
@@ -148,7 +152,55 @@ public class OrderHistoryController {
         List<Map<String, Object>> items = (List<Map<String, Object>>) order.get("items");
         orderItemsTable.setItems(FXCollections.observableArrayList(items));
         detailsTitle.setText("Order #" + order.get("orderId"));
+        paymentDetails.setText(describePayment(order));
         orderDetailsPane.setVisible(true);
+    }
+
+    /** Subtotal, discount and payment of an order, as one line under its items. */
+    static String describePayment(Map<String, Object> order) {
+        StringBuilder text = new StringBuilder();
+        long discount = (Long) order.get("discount");
+        if (discount > 0) {
+            int percent = (Integer) order.get("discountPercent");
+            text.append("Subtotal ").append(Rupiah.format((Long) order.get("subtotal")))
+                    .append(", discount ").append(percent > 0 ? percent + "% " : "")
+                    .append("\u2212").append(Rupiah.format(discount))
+                    .append(", total ").append(Rupiah.format((Long) order.get("total"))).append(". ");
+        }
+        PaymentMethod method = (PaymentMethod) order.get("paymentMethod");
+        if (method == null) {
+            text.append("Payment not recorded (order made before version 1.5).");
+        } else if (method == PaymentMethod.E_PAYMENT) {
+            text.append("Paid by e-payment.");
+        } else {
+            text.append("Paid cash ").append(Rupiah.format((Long) order.get("cashReceived")))
+                    .append(", change ").append(Rupiah.format((Long) order.get("change"))).append(".");
+        }
+        return text.toString();
+    }
+
+    @FXML
+    private void handleReprint() {
+        Map<String, Object> selected = orderTable.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showAlert("Error", "Please select an order to reprint");
+            return;
+        }
+        long orderId = (Long) selected.get("orderId");
+        try {
+            Optional<Receipt> receipt = Database.getReceipt(orderId);
+            if (receipt.isEmpty()) {
+                showAlert("Error", "Order #" + orderId + " no longer exists.");
+                return;
+            }
+            ReceiptPrinting.print(receipt.get());
+            Alert done = new Alert(Alert.AlertType.INFORMATION, "Receipt for order #" + orderId + " printed and PDF copy saved.");
+            done.setHeaderText(null);
+            done.setTitle("Reprinted");
+            done.showAndWait();
+        } catch (Exception e) {
+            showAlert("Error", "Could not reprint order #" + orderId + ": " + e.getMessage());
+        }
     }
 
     @FXML
