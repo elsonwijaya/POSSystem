@@ -65,7 +65,7 @@
             <Button fx:id="backButton" text="Back" onAction="#handleBack" styleClass="big" prefWidth="140">
                 <graphic><Region styleClass="icon, icon-back" /></graphic>
             </Button>
-            <Button text="Print" onAction="#handlePrint" styleClass="primary, big" prefWidth="228" />
+            <Button fx:id="printButton" text="Print" onAction="#handlePrint" styleClass="primary, big" prefWidth="228" />
         </HBox>
     </bottom>
 </BorderPane>

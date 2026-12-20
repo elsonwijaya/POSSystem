@@ -214,13 +214,28 @@ public class OrderHistoryController {
                 showAlert("Error", "Order #" + orderId + " no longer exists.");
                 return;
             }
-            ReceiptPrinting.print(receipt.get());
-            Alert done = new Alert(Alert.AlertType.INFORMATION, "Receipt for order #" + orderId + " printed and PDF copy saved.");
-            done.setHeaderText(null);
-            done.setTitle("Reprinted");
-            done.showAndWait();
-        } catch (Exception e) {
-            AppLog.showError("Print failed", "Could not reprint order #" + orderId + ": " + e.getMessage(), e);
+            reprintButton.setDisable(true);
+            reprintButton.setText("Printing\u2026");
+            Runnable restore = () -> {
+                reprintButton.setText("Reprint Receipt");
+                Map<String, Object> now = orderTable.getSelectionModel().getSelectedItem();
+                reprintButton.setDisable(now == null || (Boolean) now.get("voided"));
+            };
+            ReceiptPrinting.printInBackground(receipt.get(),
+                    pdf -> {
+                        restore.run();
+                        Alert done = new Alert(Alert.AlertType.INFORMATION,
+                                "Receipt for order #" + orderId + " printed and PDF copy saved.");
+                        done.setHeaderText(null);
+                        done.setTitle("Reprinted");
+                        done.showAndWait();
+                    },
+                    error -> {
+                        restore.run();
+                        showAlert("Print failed", ReceiptPrinting.describeFailure(error));
+                    });
+        } catch (SQLException e) {
+            AppLog.showError("Print failed", "Could not read order #" + orderId + ": " + e.getMessage(), e);
         }
     }
 

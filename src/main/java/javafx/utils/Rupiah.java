@@ -1,13 +1,10 @@
 package javafx.utils;
 
-import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Reads and formats rupiah amounts the Indonesian way, e.g. "Rp 25.000". */
 public final class Rupiah {
-
-    private static final Locale INDONESIA = new Locale("id", "ID");
 
     /** No real price or payment comes near this; anything bigger is a typo. */
     public static final long MAX_AMOUNT = 1_000_000_000_000L; // Rp 1 trillion
@@ -20,7 +17,22 @@ public final class Rupiah {
     private Rupiah() {}
 
     public static String format(long amount) {
-        return String.format(INDONESIA, "Rp %,d", amount);
+        return "Rp " + group(amount);
+    }
+
+    /**
+     * Digits grouped with dots, e.g. 25000 becomes "25.000". Done by hand rather than with the id-ID locale:
+     * the installed app's trimmed Java runtime has no Indonesian locale data and would print "25,000".
+     */
+    public static String group(long amount) {
+        String digits = Long.toString(Math.abs(amount));
+        StringBuilder out = new StringBuilder(digits.length() + digits.length() / 3 + 1);
+        int lead = digits.length() % 3 == 0 ? 3 : digits.length() % 3;
+        out.append(digits, 0, lead);
+        for (int i = lead; i < digits.length(); i += 3) {
+            out.append('.').append(digits, i, i + 3);
+        }
+        return amount < 0 ? "-" + out : out.toString();
     }
 
     /**
