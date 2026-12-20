@@ -45,11 +45,6 @@ public class HomePageController {
         loadScene("/javafx/EditProduct.fxml", "Edit Product");
     }
 
-    @FXML
-    public void handleSettings() {
-        SettingsDialog.show(calculateTotalButton.getScene().getWindow());
-    }
-
     private void loadScene(String fxmlPath, String title) {
         try {
             Stage stage = (Stage) calculateTotalButton.getScene().getWindow(); // Use calculateTotalButton or addProductButton

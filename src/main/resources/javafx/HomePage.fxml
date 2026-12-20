@@ -9,7 +9,6 @@
     <VBox styleClass="home-brand" minWidth="400" prefWidth="400" maxWidth="400" spacing="10">
         <Label text="secondcourse." styleClass="home-wordmark" />
         <Label text="Welcome back. Ready for the next order?" styleClass="home-greeting" wrapText="true" />
-        <Button text="Settings" onAction="#handleSettings" accessibleText="Settings. Manager PIN" />
         <Region VBox.vgrow="ALWAYS" />
         <!-- Cube cake, tart and pudding on a plate -->
         <Pane minWidth="320" prefWidth="320" maxWidth="320" minHeight="126" prefHeight="126" maxHeight="126" mouseTransparent="true">

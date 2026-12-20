@@ -8,7 +8,6 @@ import javafx.scene.Scene;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
 import database.Database;
-import database.ManagerPin;
 import javafx.geometry.Insets;
 import javafx.collections.FXCollections;
 import javafx.beans.property.SimpleStringProperty;
@@ -247,43 +246,26 @@ public class OrderHistoryController {
             return;
         }
         long orderId = (Long) selectedOrder.get("orderId");
-        try {
-            if (!ManagerPin.isSet()) {
-                showAlert("Manager PIN needed",
-                        "Set a manager PIN in Settings on the home screen before voiding orders.");
-                return;
-            }
-        } catch (SQLException e) {
-            showAlert("Error", "Could not read settings: " + e.getMessage());
-            return;
-        }
-
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Void Order");
         dialog.setHeaderText("Void order #" + orderId + " (" + Rupiah.format((Long) selectedOrder.get("total")) + ")");
         TextField reason = new TextField();
         reason.setPromptText("Reason, e.g. wrong item rung up");
-        PasswordField pin = new PasswordField();
-        pin.setPromptText("Manager PIN");
         Label explain = new Label("The order stays in history, marked as void, and no longer counts in sales or stats.");
         explain.setWrapText(true);
-        VBox content = new VBox(10, explain, reason, pin);
+        VBox content = new VBox(10, explain, reason);
         content.setPadding(new Insets(8, 24, 16, 24));
         content.setPrefWidth(420);
         dialog.getDialogPane().setContent(content);
         ButtonType voidType = new ButtonType("Void order", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(voidType, ButtonType.CANCEL);
         dialog.getDialogPane().lookupButton(voidType).disableProperty()
-                .bind(reason.textProperty().isEmpty().or(pin.textProperty().isEmpty()));
+                .bind(reason.textProperty().isEmpty());
 
         if (dialog.showAndWait().orElse(ButtonType.CANCEL) != voidType) {
             return;
         }
         try {
-            if (!ManagerPin.verify(pin.getText())) {
-                showAlert("Wrong PIN", "The manager PIN is wrong. The order was not voided.");
-                return;
-            }
             if (!Database.voidOrder(orderId, reason.getText(), Instant.now())) {
                 showAlert("Error", "Order #" + orderId + " was already voided or no longer exists.");
             }
