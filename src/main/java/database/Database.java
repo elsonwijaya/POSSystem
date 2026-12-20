@@ -466,8 +466,7 @@ public class Database {
     }
 
     /**
-     * Version 5: orders are voided, never deleted, and a settings table holds the manager PIN (and later
-     * other preferences). A voided order keeps all its lines but no longer counts in any total.
+     * Version 5: orders are voided, never deleted, and a settings table holds app preferences. A voided order keeps all its lines but no longer counts in any total.
      */
     private static void migrateV4ToV5(Statement st) throws SQLException {
         st.execute("ALTER TABLE orders ADD COLUMN voided_at TEXT");   // UTC, like order_date; NULL = not voided
@@ -677,7 +676,7 @@ public class Database {
 
     /**
      * Voids an order: it stays in history, marked, with the reason and time, but no longer counts in sales
-     * or stats. Check the manager PIN before calling this.
+     * or stats. 
      *
      * @return false if the order doesn't exist or was already voided
      */

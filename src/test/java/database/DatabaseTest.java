@@ -424,28 +424,6 @@ class DatabaseTest {
         assertEquals(15000, Database.getTotalSales());
     }
 
-    @Test
-    void managerPin() throws SQLException {
-        Database.initializeAt(dbFile);
-        assertFalse(ManagerPin.isSet());
-        assertFalse(ManagerPin.verify("1234"));
-
-        assertThrows(IllegalArgumentException.class, () -> ManagerPin.change(null, "12"));
-        assertThrows(IllegalArgumentException.class, () -> ManagerPin.change(null, "12ab"));
-        ManagerPin.change(null, "1234");
-        assertTrue(ManagerPin.isSet());
-        assertTrue(ManagerPin.verify("1234"));
-        assertFalse(ManagerPin.verify("4321"));
-        // Only a hash is stored
-        assertFalse(stringScalar("SELECT value FROM settings WHERE key = 'manager_pin'").contains("1234"));
-
-        // Changing needs the current PIN
-        assertThrows(IllegalArgumentException.class, () -> ManagerPin.change("0000", "5678"));
-        ManagerPin.change("1234", "567890");
-        assertTrue(ManagerPin.verify("567890"));
-        assertFalse(ManagerPin.verify("1234"));
-    }
-
     // ---- payment details and receipts ----
 
     private Order bigOrder() throws SQLException {
