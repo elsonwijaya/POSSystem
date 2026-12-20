@@ -14,6 +14,10 @@
     -fx-padding: 6px 18px 6px 18px;
 }
 
+/* Voided orders stay listed but greyed out */
+.table-row-cell.voided .text { -fx-fill: -ink-soft; -fx-strikethrough: true; }
+.table-row-cell.voided:selected .text { -fx-strikethrough: false; }
+
 /* ---------- Receipt ---------- */
 .receipt-scroll, .receipt-scroll > .viewport {
     -fx-background-color: transparent;

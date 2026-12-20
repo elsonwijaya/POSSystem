@@ -383,17 +383,45 @@ class DatabaseTest {
     }
 
     @Test
-    void deletingAnOrderDeletesItsLines() throws SQLException {
+    void voidedOrderStaysInHistoryButLeavesTheTotals() throws SQLException {
         Database.initializeAt(dbFile);
         Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
         long keep = sell(product("Matcha"), 1);
-        long gone = sell(product("Matcha"), 2);
+        long voided = sell(product("Matcha"), 2);
 
-        Database.deleteOrder(gone);
+        assertTrue(Database.voidOrder(voided, "  rang up twice ", Instant.parse("2026-02-01T05:00:00Z")));
+        assertFalse(Database.voidOrder(voided, "again", Instant.now()));
+        assertFalse(Database.voidOrder(999, "missing", Instant.now()));
 
-        assertEquals(0, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + gone));
-        assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + keep));
-        assertEquals(1, Database.getOrderHistory().size());
+        // Nothing is deleted
+        assertEquals(2, scalar("SELECT COUNT(*) FROM orders"));
+        assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE order_id = " + voided));
+        assertEquals("rang up twice", stringScalar("SELECT void_reason FROM orders WHERE id = " + voided));
+        assertEquals("2026-02-01T05:00:00Z", stringScalar("SELECT voided_at FROM orders WHERE id = " + voided));
+
+        // History shows both, marked
+        List<Map<String, Object>> history = Database.getOrderHistory();
+        assertEquals(2, history.size());
+        Map<String, Object> v = history.stream().filter(o -> (long) o.get("orderId") == voided).findFirst().orElseThrow();
+        assertEquals(true, v.get("voided"));
+        assertEquals("rang up twice", v.get("voidReason"));
+
+        // Totals and stats count only the kept order
+        assertEquals(15000, Database.getTotalSales());
+        Map<String, Object> stat = Database.getProductSalesStats().get(0);
+        assertEquals(1, stat.get("quantity"));
+        assertEquals(15000L, stat.get("total"));
+        assertTrue(Database.getReceipt(voided).isEmpty());
+        assertTrue(Database.getReceipt(keep).isPresent());
+    }
+
+    @Test
+    void voidNeedsAReason() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Matcha", 15000));
+        long id = sell(product("Matcha"), 1);
+        assertThrows(SQLException.class, () -> Database.voidOrder(id, " ", Instant.now()));
+        assertEquals(15000, Database.getTotalSales());
     }
 
     // ---- payment details and receipts ----

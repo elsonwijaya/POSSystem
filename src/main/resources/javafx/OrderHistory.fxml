@@ -68,7 +68,7 @@
                     <HBox spacing="10">
                         <Button fx:id="reprintButton" text="Reprint Receipt" onAction="#handleReprint"
                                 maxWidth="Infinity" HBox.hgrow="ALWAYS" disable="true" />
-                        <Button fx:id="deleteButton" text="Delete Order" onAction="#handleDeleteOrder"
+                        <Button fx:id="voidButton" text="Void Order" onAction="#handleVoidOrder" disable="true"
                                 styleClass="danger-soft" maxWidth="Infinity" HBox.hgrow="ALWAYS">
                             <graphic><Region styleClass="icon, icon-trash" style="-fx-background-color: -danger;" /></graphic>
                         </Button>
