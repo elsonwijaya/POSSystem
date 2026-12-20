@@ -81,7 +81,7 @@ public class OrderHistoryController {
         });
 
         totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("total"))));
+                new SimpleStringProperty(Rupiah.format((Long) data.getValue().get("total"))));
 
         productColumn.setCellValueFactory(data ->
                 new SimpleStringProperty(productDisplayName((String) data.getValue().get("productName"))));
@@ -90,7 +90,7 @@ public class OrderHistoryController {
                 new SimpleStringProperty(data.getValue().get("quantity").toString()));
 
         priceColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("pricePerUnit"))));
+                new SimpleStringProperty(Rupiah.format((Long) data.getValue().get("pricePerUnit"))));
     }
 
     /** "CUBE_CAKE - Matcha" becomes "Cube Cake - Matcha". */
@@ -192,9 +192,9 @@ public class OrderHistoryController {
     @FXML
     private void handleShowTotal() {
         // Calculate total from visible orders in the table
-        double total = 0.0;
+        long total = 0;
         for (Map<String, Object> order : orderTable.getItems()) {
-            total += (double) order.get("total");
+            total += (Long) order.get("total");
         }
 
         totalLabel.setText("Total Sales: " + Rupiah.format(total));
@@ -232,7 +232,7 @@ public class OrderHistoryController {
         variantColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("variant").toString()));
         quantityColumn.setCellValueFactory(data -> new SimpleStringProperty(data.getValue().get("quantity").toString()));
         totalColumn.setCellValueFactory(data ->
-                new SimpleStringProperty(Rupiah.format((Double) data.getValue().get("total"))));
+                new SimpleStringProperty(Rupiah.format((Long) data.getValue().get("total"))));
     }
 
     private void showAlert(String title, String message) {
@@ -242,4 +242,4 @@ public class OrderHistoryController {
         alert.setContentText(message);
         alert.showAndWait();
     }
-}
+}

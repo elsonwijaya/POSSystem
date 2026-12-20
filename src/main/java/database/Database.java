@@ -110,7 +110,7 @@ public class Database {
     }
 
     /** Current schema version, stored in PRAGMA user_version. 0 is every database made before migrations existed. */
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
 
     public static void setup() throws SQLException {
         try (Connection conn = getConnection()) {
@@ -236,10 +236,16 @@ public class Database {
         }
         conn.setAutoCommit(false);
         try (Statement st = conn.createStatement()) {
-            if (!tableExists(conn, "products")) {
-                createFreshV1(st, conn);
-            } else {
-                migrateV0ToV1(st, conn);
+            // A new database is created at version 1 and then goes through the same steps as an old one
+            if (version < 1) {
+                if (!tableExists(conn, "products")) {
+                    createFreshV1(st, conn);
+                } else {
+                    migrateV0ToV1(st, conn);
+                }
+            }
+            if (version < 2) {
+                migrateV1ToV2(st, conn);
             }
 
             try (ResultSet rs = st.executeQuery("PRAGMA foreign_key_check")) {
@@ -329,6 +335,57 @@ public class Database {
         st.execute(CREATE_ORDER_ITEMS_INDEX_V1);
     }
 
+    // Version 2: money is whole rupiah stored as INTEGER instead of REAL
+    private static final String CREATE_PRODUCTS_V2 = CREATE_PRODUCTS_V1.replace("price REAL", "price INTEGER");
+    private static final String CREATE_ORDERS_V2 = CREATE_ORDERS_V1.replace("total REAL", "total INTEGER");
+    private static final String CREATE_ORDER_ITEMS_V2 =
+            CREATE_ORDER_ITEMS_V1.replace("price_per_unit REAL", "price_per_unit INTEGER");
+
+    /**
+     * Rebuilds the money columns as INTEGER. Amounts are rounded half away from zero to whole rupiah;
+     * they were whole already except for totals after a discount, which could carry a fraction.
+     * Ids, AUTOINCREMENT counters and every other value are kept as they are.
+     */
+    private static void migrateV1ToV2(Statement st, Connection conn) throws SQLException {
+        rebuild(st, conn, "products", CREATE_PRODUCTS_V2,
+                "id, type, variant, price, active",
+                "id, type, variant, CAST(ROUND(price) AS INTEGER), active");
+        st.execute(CREATE_PRODUCTS_NAME_INDEX_V1);
+        rebuild(st, conn, "orders", CREATE_ORDERS_V2,
+                "id, total, order_date",
+                "id, CAST(ROUND(total) AS INTEGER), order_date");
+        rebuild(st, conn, "order_items", CREATE_ORDER_ITEMS_V2,
+                "id, order_id, product_id, product_type, product_variant, quantity, price_per_unit",
+                "id, order_id, product_id, product_type, product_variant, quantity, CAST(ROUND(price_per_unit) AS INTEGER)");
+        st.execute(CREATE_ORDER_ITEMS_INDEX_V1);
+    }
+
+    /**
+     * Replaces a table with a new definition, copying every row: the usual SQLite way to change column
+     * types. Indexes on the old table are dropped with it and must be created again by the caller.
+     * Foreign keys must be off and a transaction open.
+     */
+    static void rebuild(Statement st, Connection conn, String table, String createSql,
+                        String columns, String selectExpressions) throws SQLException {
+        long seq = sequence(conn, table);
+        long before = count(st, table);
+        String temp = table + "_new";
+        st.execute(createSql.replaceFirst("CREATE TABLE " + table + "\\b", "CREATE TABLE " + temp));
+        st.execute("INSERT INTO " + temp + " (" + columns + ") SELECT " + selectExpressions + " FROM " + table);
+        if (count(st, temp) != before) {
+            throw new SQLException("Copying " + table + " lost rows; not migrating.");
+        }
+        st.execute("DROP TABLE " + table);
+        st.execute("ALTER TABLE " + temp + " RENAME TO " + table);
+        restoreSequence(conn, table, seq);
+    }
+
+    private static long count(Statement st, String table) throws SQLException {
+        try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM " + table)) {
+            return rs.next() ? rs.getLong(1) : 0;
+        }
+    }
+
     public static void addProduct(Product product) throws SQLException {
         String sql = "INSERT INTO products (type, variant, price, active) VALUES (?, ?, ?, 1)";
 
@@ -336,7 +393,7 @@ public class Database {
              PreparedStatement pstmt = connection.prepareStatement(sql)) {
             pstmt.setString(1, product.getType().name());
             pstmt.setString(2, product.getVariant());
-            pstmt.setDouble(3, product.getPrice());
+            pstmt.setLong(3, product.getPrice());
             pstmt.executeUpdate();
         } catch (SQLException e) {
             throw friendlyProductError(e, product);
@@ -358,7 +415,7 @@ public class Database {
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
             pstmt.setString(1, product.getType().name());
             pstmt.setString(2, product.getVariant());
-            pstmt.setDouble(3, product.getPrice());
+            pstmt.setLong(3, product.getPrice());
             pstmt.setLong(4, product.getId());
             if (pstmt.executeUpdate() == 0) {
                 throw new SQLException("Product no longer exists; reload the product list and try again.");
@@ -403,7 +460,7 @@ public class Database {
 
             while (rs.next()) {
                 ProductType type = ProductType.valueOf(rs.getString("type"));
-                products.add(new Product(rs.getLong("id"), type, rs.getString("variant"), rs.getDouble("price")));
+                products.add(new Product(rs.getLong("id"), type, rs.getString("variant"), rs.getLong("price")));
             }
         } catch (SQLException e) {
             System.err.println("Error fetching products: " + e.getMessage());
@@ -432,7 +489,7 @@ public class Database {
             try {
                 long orderId;
                 try (PreparedStatement pstmt = conn.prepareStatement(orderSql, Statement.RETURN_GENERATED_KEYS)) {
-                    pstmt.setDouble(1, order.getTotal());
+                    pstmt.setLong(1, order.getTotal());
                     if (pstmt.executeUpdate() != 1) {
                         throw new SQLException("Creating order failed, no rows affected.");
                     }
@@ -456,7 +513,7 @@ public class Database {
                         pstmt.setString(3, product.getType().name());
                         pstmt.setString(4, product.getVariant());
                         pstmt.setInt(5, entry.getValue());
-                        pstmt.setDouble(6, product.getPrice());
+                        pstmt.setLong(6, product.getPrice());
                         if (pstmt.executeUpdate() != 1) {
                             throw new SQLException("Saving order line for " + product + " failed, no rows affected.");
                         }
@@ -493,16 +550,16 @@ public class Database {
         }
     }
 
-    public static double getTotalSales() throws SQLException {
+    public static long getTotalSales() throws SQLException {
         String sql = "SELECT SUM(total) as total_sales FROM orders";
 
         try (Connection conn = getConnection();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) {
             if (rs.next()) {
-                return rs.getDouble("total_sales");
+                return rs.getLong("total_sales");
             }
-            return 0.0;
+            return 0;
         }
     }
 
@@ -534,7 +591,7 @@ public class Database {
                     Map<String, Object> currentOrder = new HashMap<>();
                     currentItems = new ArrayList<>();
                     currentOrder.put("orderId", orderId);
-                    currentOrder.put("total", rs.getDouble("total"));
+                    currentOrder.put("total", rs.getLong("total"));
                     currentOrder.put("date", rs.getTimestamp("order_date"));
                     currentOrder.put("items", currentItems);
                     orderHistory.add(currentOrder);
@@ -552,7 +609,7 @@ public class Database {
                         ? productVariant
                         : productType + " - " + productVariant);
                 item.put("quantity", rs.getInt("quantity"));
-                item.put("pricePerUnit", rs.getDouble("price_per_unit"));
+                item.put("pricePerUnit", rs.getLong("price_per_unit"));
                 currentItems.add(item);
             }
         }
@@ -597,7 +654,7 @@ public class Database {
                 stat.put("type", rs.getString("type"));
                 stat.put("variant", rs.getString("variant"));
                 stat.put("quantity", rs.getInt("total_quantity"));
-                stat.put("total", rs.getDouble("total_sales"));
+                stat.put("total", rs.getLong("total_sales"));
                 stats.add(stat);
             }
         }

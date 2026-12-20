@@ -39,6 +39,14 @@ class DatabaseTest {
         }
     }
 
+    private String stringScalar(String sql) throws SQLException {
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
+             Statement st = c.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getString(1) : null;
+        }
+    }
+
     private void exec(String... sql) throws SQLException {
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + dbFile);
              Statement st = c.createStatement()) {
@@ -129,7 +137,7 @@ class DatabaseTest {
         assertEquals(2, lines.size());
         assertEquals("CUBE_CAKE - Matcha", lines.get(0).get("productName"));
         assertEquals(Database.UNKNOWN_PRODUCT, lines.get(1).get("productName"));
-        assertEquals(20000.0, lines.get(1).get("pricePerUnit"));
+        assertEquals(20000L, lines.get(1).get("pricePerUnit"));
         assertEquals(1, scalar("SELECT COUNT(*) FROM order_items WHERE product_id IS NULL"));
 
         // The leftover line of the deleted order is gone
@@ -138,6 +146,35 @@ class DatabaseTest {
         // Ids of deleted products are not handed out again
         Database.addProduct(new Product(ProductType.PUDDING, "Mango", 12000));
         assertEquals(6, product("Mango").getId());
+    }
+
+    @Test
+    void moneyBecomesWholeRupiahIntegers() throws SQLException {
+        createLegacyV0Database();
+        // A discounted total with a fraction, as the double-based versions could store
+        exec("INSERT INTO orders (id, total, order_date) VALUES (4, 285000.5, '2026-01-03 10:00:00')",
+             "INSERT INTO order_items (order_id, product_id, quantity, price_per_unit) VALUES (4, 1, 19, 15000.0)",
+             "UPDATE products SET price = 14999.6 WHERE id = 1");
+        Database.initializeAt(dbFile);
+
+        assertEquals(0, scalar("SELECT COUNT(*) FROM orders WHERE typeof(total) <> 'integer'"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM order_items WHERE typeof(price_per_unit) <> 'integer'"));
+        assertEquals(0, scalar("SELECT COUNT(*) FROM products WHERE typeof(price) <> 'integer'"));
+        assertEquals(285001, scalar("SELECT total FROM orders WHERE id = 4"));
+        assertEquals(15000, product("Matcha").getPrice());
+        assertEquals(52000 + 22000 + 285001, Database.getTotalSales());
+        // Row counts and ids survive
+        assertEquals(3, scalar("SELECT COUNT(*) FROM orders"));
+        assertEquals(4, scalar("SELECT COUNT(*) FROM order_items"));
+    }
+
+    @Test
+    void savedOrderTotalIsTheDiscountedWholeRupiahTotal() throws SQLException {
+        Database.initializeAt(dbFile);
+        Database.addProduct(new Product(ProductType.CUBE_CAKE, "Big", 300_010));
+        long id = sell(product("Big"), 1);
+        assertEquals(300_010 - 15_001, scalar("SELECT total FROM orders WHERE id = " + id));
+        assertEquals("integer", stringScalar("SELECT typeof(total) FROM orders WHERE id = " + id));
     }
 
     @Test
@@ -182,13 +219,13 @@ class DatabaseTest {
         // History shows what was actually sold
         Map<String, Object> line = items(Database.getOrderHistory().get(0)).get(0);
         assertEquals("CUBE_CAKE - Matcha", line.get("productName"));
-        assertEquals(15000.0, line.get("pricePerUnit"));
+        assertEquals(15000L, line.get("pricePerUnit"));
 
         // Stats count it under the product's current name
         Map<String, Object> stat = Database.getProductSalesStats().get(0);
         assertEquals("Matcha Latte", stat.get("variant"));
         assertEquals(2, stat.get("quantity"));
-        assertEquals(30000.0, stat.get("total"));
+        assertEquals(30000L, stat.get("total"));
     }
 
     @Test

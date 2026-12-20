@@ -65,7 +65,7 @@ public class ThermalPrinter implements Printable {
         for (Map.Entry<Product, Integer> entry : sortedItems) {
             Product product = entry.getKey();
             int quantity = entry.getValue();
-            long price = (long)product.getPrice();
+            long price = product.getPrice();
             long totalPrice = price * quantity;
 
             lines.add(String.format("%s - %s",
@@ -78,23 +78,20 @@ public class ThermalPrinter implements Printable {
         lines.add(separator);
 
         // Get subtotal and check for discount
-        double subtotal = receipt.getOrder().getSubtotal();
-        lines.add(rightAlign(String.format("Total: Rp %,d", (long)subtotal)));
-
-        // Add discount line only if applicable
-        if (subtotal >= 300000) {
-            String discountText = subtotal >= 500000 ? "10%" : "5%";
-            double discountAmount = subtotal >= 500000 ? subtotal * 0.1 : subtotal * 0.05;
-            lines.add(rightAlign(String.format("Discount (%s): -Rp %,d", discountText, (long)discountAmount)));
+        // Same figures as the screen: the discount comes from Order, never recomputed here
+        javafx.model.Order order = receipt.getOrder();
+        lines.add(rightAlign(String.format("Total: Rp %,d", order.getSubtotal())));
+        if (order.getDiscount() > 0) {
+            lines.add(rightAlign(String.format("Discount (%d%%): -Rp %,d", order.getDiscountPercent(), order.getDiscount())));
         }
 
         // Payment and change lines
         if (receipt.isEPayment()) {
-            lines.add(rightAlign(String.format("E-payment: Rp %,d", (long)receipt.getCashGiven())));
+            lines.add(rightAlign(String.format("E-payment: Rp %,d", receipt.getCashGiven())));
         } else {
-            lines.add(rightAlign(String.format("Cash: Rp %,d", (long)receipt.getCashGiven())));
+            lines.add(rightAlign(String.format("Cash: Rp %,d", receipt.getCashGiven())));
         }
-        lines.add(rightAlign(String.format("Change: Rp %,d", (long)receipt.getChange())));
+        lines.add(rightAlign(String.format("Change: Rp %,d", receipt.getChange())));
 
         lines.add(separator);
         lines.add(separator);
@@ -149,7 +146,7 @@ public class ThermalPrinter implements Printable {
                 Map.Entry<Product, Integer> entry = sortedItems.get(i);
                 Product product = entry.getKey();
                 int quantity = entry.getValue();
-                long price = (long)product.getPrice();
+                long price = product.getPrice();
                 long totalPrice = price * quantity;
 
                 escpos.writeLF(extraSmallStyle, String.format("%s - %s",
@@ -167,21 +164,17 @@ public class ThermalPrinter implements Printable {
             escpos.writeLF(centerStyle, "-".repeat(32));
 
             // Updated totals section with conditional discount
-            double subtotal = receipt.getOrder().getSubtotal();
-            escpos.writeLF(rightStyle, String.format("Total: Rp %,d", (long)subtotal));
-
-            // Add discount line only if applicable
-            if (subtotal >= 300000) {
-                String discountText = subtotal >= 500000 ? "10%" : "5%";
-                double discountAmount = subtotal >= 500000 ? subtotal * 0.1 : subtotal * 0.05;
-                escpos.writeLF(rightStyle, String.format("Discount (%s): -Rp %,d", discountText, (long)discountAmount));
+            javafx.model.Order order = receipt.getOrder();
+            escpos.writeLF(rightStyle, String.format("Total: Rp %,d", order.getSubtotal()));
+            if (order.getDiscount() > 0) {
+                escpos.writeLF(rightStyle, String.format("Discount (%d%%): -Rp %,d", order.getDiscountPercent(), order.getDiscount()));
             }
 
             // Payment and change
             escpos.writeLF(rightStyle, String.format("%s: Rp %,d",
                     receipt.isEPayment() ? "E-payment" : "Cash",
-                    (long)receipt.getCashGiven()));
-            escpos.writeLF(rightStyle, String.format("Change: Rp %,d", (long)receipt.getChange()));
+                    receipt.getCashGiven()));
+            escpos.writeLF(rightStyle, String.format("Change: Rp %,d", receipt.getChange()));
 
             // Footer
             escpos.writeLF(centerStyle, "-".repeat(32))

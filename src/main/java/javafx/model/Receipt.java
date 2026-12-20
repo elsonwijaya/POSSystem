@@ -6,15 +6,15 @@ import java.util.Map;
 public class Receipt {
     private Order order;
     private LocalDateTime dateTime;
-    private double cashGiven;
-    private double change;
+    private long cashGiven;
+    private long change;
     private boolean isEPayment;  // New field
     private static final String BUSINESS_NAME = "secondcourse.";
     private static final String SLOGAN = "'CAUSE FIRST IS NEVER ENOUGH'";
     private static final String INSTAGRAM = "@secondcourse.id";
     private static final String PHONE = "0123456789";
 
-    public Receipt(Order order, double cashGiven, double change, boolean isEPayment) {  // Updated constructor
+    public Receipt(Order order, long cashGiven, long change, boolean isEPayment) {  // Updated constructor
         this.order = order;
         this.dateTime = LocalDateTime.now();
         this.cashGiven = cashGiven;
@@ -30,11 +30,11 @@ public class Receipt {
         return dateTime;
     }
 
-    public double getCashGiven() {
+    public long getCashGiven() {
         return cashGiven;
     }
 
-    public double getChange() {
+    public long getChange() {
         return change;
     }
 
