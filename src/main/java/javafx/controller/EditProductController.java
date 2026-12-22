@@ -82,6 +82,11 @@ public class EditProductController {
         };
     }
 
+    /** The price as plain digits, ready to edit. */
+    static String priceText(Product product) {
+        return Long.toString(product.getPrice());
+    }
+
     /** Shows how the typed price will be read. Informational only; saving does its own checks. */
     private static String describePrice(String text) {
         if (text == null || text.isBlank()) {
@@ -109,7 +114,7 @@ public class EditProductController {
                 selectedProduct = newVal;
                 typeComboBox.setValue(newVal.getType());
                 variantField.setText(newVal.getVariant());
-                priceField.setText(String.format("%.0f", newVal.getPrice()));
+                priceField.setText(priceText(newVal));
             }
         });
     }
